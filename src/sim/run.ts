@@ -295,7 +295,8 @@ export function repairQuote(s: RunState, points: number): { points: number; cost
   const pts = Math.max(0, Math.min(points, missing));
   const perPoint = unitPrice(s, 'repair') / driver.repairMult;
   const affordable = Math.floor(s.cash / perPoint);
-  const p = Math.min(pts, affordable);
+  let p = Math.min(pts, affordable);
+  while (p > 0 && Math.round(p * perPoint) > s.cash) p -= 1;
   return { points: p, cost: Math.round(p * perPoint) };
 }
 
@@ -414,8 +415,9 @@ export function travelTick(s0: RunState): RunState {
   let end = Math.min(leg.miles, start + rates.miles);
 
   // Fuel limits how far we can go today.
-  if (rates.fuel > 0 && s.fuel < rates.fuel) {
-    end = start + (end - start) * (s.fuel / rates.fuel);
+  const need = rates.miles > 0 ? (rates.fuel * (end - start)) / rates.miles : 0;
+  if (need > 0 && s.fuel < need) {
+    end = start + (end - start) * (s.fuel / need);
   }
   // Scripted beats inside today's stretch stop the train at that mile.
   const beat = leg.scripted.find((b) => !s.fired.includes(`${leg.id}:${b.id}`) && b.at * leg.miles > start && b.at * leg.miles <= end);
@@ -523,7 +525,7 @@ export interface ClimbResult {
 
 export type CrisisChoice = { kind: 'climb'; result: ClimbResult } | { kind: 'double' } | { kind: 'helper' };
 
-export const HELPER_COST = 160;
+export const HELPER_COST = 120;
 export const DOUBLE_DAYS = 1.5;
 export const DOUBLE_FUEL = 10;
 
