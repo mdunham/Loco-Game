@@ -145,3 +145,9 @@ Deployed with the static-site-archive deploy (job succeeded 19:00:11Z); live HTM
 | iPhone 13 emulation, fresh storage: tutorial runs all 5 steps, hides after "Got it", stays hidden after reload, `?` reopens it | Pass. Screenshot: project files `loco-screens/live-tutorial-phone.png` |
 | Recorded horns for Road, Kettle and Bullet, engine loops, chuffs, bell and clacks still play | Pass |
 | Console or page errors | None |
+
+## 2026-12-18 (session 6): redeploy of 9a2e366 (five more engines, engine shed) and ambience clips
+
+- Gates on 9a2e366: typecheck pass, lint pass, 13 files / 247 tests pass, build pass. Deployed with the static-site-archive deploy (job succeeded 19:08:48Z); live HTML references the new bundle `index-hpDKNTT2.js`.
+- Live, headless Chromium (iPhone 13 emulation): the Yard loads with the engine-shed button, the tutorial runs all 5 steps, no console or page errors.
+- Added 4 CC0 ambience clips (crossing bell, wind, birds, steam idle; not wired in yet). Loop seams checked offline at 4 decoder offsets: every wrap step within the clip's normal 99.9th-percentile sample step. The crossing-bell loop spans exactly 7 strikes. Tests still 247/247 (asset size cap raised to 800 KB total).
