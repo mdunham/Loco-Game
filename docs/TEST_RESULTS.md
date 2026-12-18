@@ -30,4 +30,26 @@
 
 - Real phone (Android/iOS) frame rate and touch feel: NOT TESTED (no hardware). Manual steps: open the site on the phone, enter The Yard, hold full throttle for 30 s, and watch for stutter. In Chrome Android, open DevTools via USB, Performance panel, and record 10 s; target ≥ 30 fps.
 - PWA install prompt and offline reload: NOT TESTED on a device. Manual steps: visit once, then Chrome menu → Install app. Turn on airplane mode and relaunch; the title screen should load.
-- Live site at loco.consult-matt.com: not deployed yet (see DEPLOYMENT.md).
+- PWA install prompt on a real device: NOT TESTED (offline reload was checked in headless Chromium on the live site, see below).
+
+## 2026-12-18 (session 2): live deploy to https://loco.consult-matt.com
+
+Built from `claude/project-thread-8tepix` at 32f8919 (typecheck, lint, 196/196 tests, build all pass), zipped `dist/` with `.htaccess`, uploaded to `public_html/loco/loco-dist.zip` and deployed with Hostinger's static-site-archive deploy (job succeeded 14:09:58Z). The archive was unpacked and is no longer served.
+
+Checked against the live site in headless Chromium (Pixel 7 emulation and 1280×800):
+
+| Check | Result |
+|---|---|
+| Served `index.html` matches `dist/index.html` byte for byte | Pass |
+| `http://` redirects to `https://` (301) | Pass |
+| `/some/deep/link` falls back to the app (200, title screen) | Pass |
+| `.htaccess` not readable (403) | Pass |
+| `index.html` no-cache; hashed assets `max-age=31536000, immutable` | Pass |
+| `sw.js` and `manifest.webmanifest` served (200) | Pass |
+| Service worker registers and activates | Pass (both viewports) |
+| Title screen renders | Pass |
+| The Yard renders the 3D scene (canvas, Kettle on track, throttle/brake/horn) | Pass |
+| New run → Leave Ember Tank → depot screen with resources and next leg | Pass |
+| Reload keeps the run (`loco-run-v1` saved, "Continue" offered) | Pass |
+| Offline reload after first visit loads the title screen | Pass |
+| Console errors, page errors, or HTTP 4xx/5xx responses | None |
