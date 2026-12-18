@@ -7,7 +7,7 @@ import { DEPOTS, LEGS } from '../content/route';
 import { STORIES } from '../content/stories';
 import * as sim from '../sim/run';
 import type { BuyItem, RunState } from '../sim/run';
-import { LineScene } from '../render/LineScene';
+import { LineScene } from '../render/lazy';
 import { useGame } from '../state/store';
 import { Crisis } from './Crisis';
 import { HornButton } from './HornButton';

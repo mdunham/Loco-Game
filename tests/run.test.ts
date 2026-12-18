@@ -218,8 +218,27 @@ describe('scripted cattle event (leg 1 at 30%)', () => {
   it('does not fire on other legs', () => {
     let s = travelling(makeRun(), 1, 0, { fired: [] });
     for (let i = 0; i < 2 && s.phase === 'travel'; i++) s = travelTick(s);
-    expect(s.fired).toEqual([]);
+    expect(s.fired.some((f) => f.endsWith(':cattle'))).toBe(false);
   });
+});
+
+describe('scripted beats on legs 2-5', () => {
+  for (const leg of LEGS.slice(1)) {
+    it(`${leg.id} fires each beat exactly once, in order`, () => {
+      let s = travelling(makeRun({ seed: 99 }), LEGS.indexOf(leg), 0, { fired: [], fuel: 100, supplies: 90, condition: 100, morale: 100, cash: 5000 });
+      const seen: string[] = [];
+      for (let i = 0; i < 200 && s.phase !== 'depot' && s.phase !== 'ended'; i++) {
+        if (s.phase === 'event' && s.pendingEvent) {
+          const ev = EVENTS[s.pendingEvent.eventId]!;
+          if (leg.scripted.some((b) => b.id === ev.id)) seen.push(ev.id);
+          const choice = ev.choices.find((c) => (c.requires ?? []).every((r) => s[r.resource] >= r.min))!;
+          s = resolveEvent(s, s.pendingEvent.instanceId, choice.id);
+        } else s = travelTick(s);
+      }
+      expect(seen).toEqual(leg.scripted.map((b) => b.id));
+      for (const b of leg.scripted) expect(EVENTS[b.id]!.weight).toBe(0);
+    });
+  }
 });
 
 describe('grade crisis opens at 88% of leg 1', () => {
@@ -554,15 +573,16 @@ describe('failure predicates', () => {
     expect(s.outcome).toMatchObject({ result: 'failed', cause: 'mutiny' });
   });
 
-  it('deadline: midnight fails once day > 16, not at 16', () => {
+  it('deadline: midnight fails once day > deadline, not at it', () => {
     const m = makeRun({ story: 'midnight', loco: 'road' });
-    expect(failureCause({ ...m, day: 16 })).toBeNull();
-    expect(failureCause({ ...m, day: 16.1 })).toBe('deadline');
+    const D = STORIES.midnight.deadlineDay!;
+    expect(failureCause({ ...m, day: D })).toBeNull();
+    expect(failureCause({ ...m, day: D + 0.1 })).toBe('deadline');
     expect(failureCause({ ...makeRun({ story: 'frontier' }), day: 500 })).toBeNull();
-    const rested = rest({ ...m, day: 15.5 });
+    const rested = rest({ ...m, day: D - 0.5 });
     expect(rested.phase).toBe('ended');
     expect(rested.outcome).toMatchObject({ result: 'failed', cause: 'deadline' });
-    const ticked = travelTick(travelling(m, 1, 0, { day: 15.9 }));
+    const ticked = travelTick(travelling(m, 1, 0, { day: D - 0.1 }));
     expect(ticked.outcome?.cause).toBe('deadline');
   });
 

@@ -3,7 +3,7 @@ import { LOCOMOTIVES } from '../content/locomotives';
 import { GRADE_LENGTH, climbResult, newGrade, slipThreshold, stepGrade, onWetPatch, type GradeState } from '../sim/grade';
 import * as sim from '../sim/run';
 import type { RunState } from '../sim/run';
-import { GradeScene } from '../render/LineScene';
+import { GradeScene } from '../render/lazy';
 import { useGame } from '../state/store';
 import { HornButton } from './HornButton';
 

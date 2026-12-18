@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { LOCOMOTIVES, LOCO_ORDER } from '../content/locomotives';
 import type { LocoId } from '../content/types';
-import { YardScene } from '../render/YardScene';
+import { YardScene } from '../render/lazy';
 import { MPS_TO_MPH, stepDrive, type DriveState } from '../sim/drive';
 import { useGame } from '../state/store';
 import { HornButton } from './HornButton';

@@ -30,7 +30,7 @@ export interface GameEvent {
   title: string;
   /** Emmy's lookout call. */
   text: string;
-  art: 'cattle' | 'washout' | 'drifter' | 'hotbox' | 'smoke' | 'tower' | 'bandits' | 'travelers' | 'coal' | 'storm' | 'sickness' | 'tools';
+  art: 'cattle' | 'washout' | 'drifter' | 'hotbox' | 'smoke' | 'tower' | 'bandits' | 'travelers' | 'coal' | 'storm' | 'sickness' | 'tools' | 'trestle' | 'flood' | 'dust' | 'rival' | 'ambush';
   /** Random-pool weight (0 = scripted only). */
   weight: number;
   stories?: StoryId[];
@@ -177,6 +177,81 @@ export const EVENTS: Record<string, GameEvent> = {
         { weight: 30, text: 'You find nothing but sagebrush. A spare part is gone.', effects: { days: 0.3, spares: -1 } },
       ] },
       { id: 'leave', label: 'Let it go', outcomes: [ { weight: 1, text: 'A spare part is lost somewhere back down the line.', effects: { spares: -1 } } ] },
+    ],
+  }),
+
+  // ---------------------------------------------------------- scripted leg beats (weight 0: never random)
+  trestle: E({
+    id: 'trestle', title: 'The Rotten Trestle', art: 'trestle', weight: 0,
+    text: 'Emmy hangs off the cab step, staring down. "Half those timbers are black with rot. That gully is a long way down."',
+    choices: [
+      { id: 'reinforce', label: 'Brace the worst bents with spare parts', hint: 'Slow and sure.', requires: [{ resource: 'spares', min: 1 }],
+        outcomes: [ { weight: 1, text: 'You spike in braces and cross at a walk. The trestle groans but holds.', effects: { spares: -1, days: 0.5, morale: 4 } } ] },
+      { id: 'crawl', label: 'Crawl across at walking pace', hint: 'Light engines fare better.', firstOutcomeByLoco: { bullet: 1.4, road: 1.0, kettle: 1.2 },
+        outcomes: [
+          { weight: 65, text: 'Every creak makes the crew flinch, but you reach the far side.', effects: { days: 0.2, morale: -4 } },
+          { weight: 35, text: 'A bent gives way under the trailing truck. You make it across with a cracked frame and spilled cargo.', effects: { days: 0.3, condition: -22, cash: -70, morale: -10 } },
+        ] },
+      { id: 'bypass', label: 'Back up and take the valley bypass', hint: 'Safe, but long.',
+        outcomes: [ { weight: 1, text: 'The old valley line winds for miles, but nobody falls into a gully.', effects: { days: 1.5, fuel: -10 } } ] },
+    ],
+  }),
+  flood: E({
+    id: 'flood', title: 'River in Flood', art: 'flood', weight: 0,
+    text: '"The Silver River is over the low bridge," Emmy calls. "Brown water, fast, and full of fence posts."',
+    choices: [
+      { id: 'wait', label: 'Wait for the water to drop', hint: 'Costs days and food.',
+        outcomes: [
+          { weight: 60, text: 'It drops overnight. You cross in the morning with the rails still dripping.', effects: { days: 1, supplies: -2 } },
+          { weight: 40, text: 'It rains again upstream. Two long days pass before the bridge reappears.', effects: { days: 2, supplies: -2, morale: -6 } },
+        ] },
+      { id: 'ford', label: 'Ease across the flooded bridge', hint: 'Heavy engines hold the rail better.', firstOutcomeByLoco: { kettle: 1.6, road: 1.2, bullet: 0.6 },
+        outcomes: [
+          { weight: 55, text: 'Water boils around the wheels, but the weight of the engine keeps you on the rail.', effects: { days: 0.2, condition: -4 } },
+          { weight: 45, text: 'Debris slams the pilot and water floods the running gear. You limp out the far side.', effects: { days: 0.3, condition: -20, morale: -8 } },
+        ] },
+      { id: 'barge', label: 'Pay the ferryman to barge the cargo across', requires: [{ resource: 'cash', min: 90 }],
+        outcomes: [ { weight: 1, text: 'The barge takes the cargo; you run the light engine over the shallow ford. Pricey, but painless.', effects: { cash: -90, days: 0.5 } } ] },
+    ],
+  }),
+  dust: E({
+    id: 'dust', title: 'Black Blizzard', art: 'dust', weight: 0,
+    text: '"Wall of dust on the horizon," Emmy says, tying a bandana over her face. "I can\'t see the end of the train."',
+    choices: [
+      { id: 'shelter', label: 'Stop and seal up the cab', outcomes: [ { weight: 1, text: 'You wait it out with wet rags over every gap. It passes by dusk.', effects: { days: 1, supplies: -3, morale: -3 } } ] },
+      { id: 'blind', label: 'Run blind at reduced speed', outcomes: [
+        { weight: 50, text: 'Grit in every bearing, but you keep moving.', effects: { condition: -8, morale: -4 } },
+        { weight: 50, text: 'Sand chokes the air intakes and scours the running gear.', effects: { condition: -18, morale: -6, fuel: -4 } },
+      ] },
+      { id: 'sand', label: 'Spend sand on the rails and push through', hint: 'Sand keeps the wheels from skating on drifts.', requires: [{ resource: 'sand', min: 1 }],
+        outcomes: [ { weight: 1, text: 'You sand the drifted rail and grind through the worst of it.', effects: { sand: -1, condition: -5, days: 0.3 } } ] },
+    ],
+  }),
+  rival: E({
+    id: 'rival', title: 'A Rival Crew', art: 'rival', weight: 0,
+    text: '"Engine on the parallel line, flying the Kestrel Railroad flag," Emmy grins. "Their driver is waving a fistful of money. He wants a race."',
+    choices: [
+      { id: 'race', label: 'Race them to the water stop', hint: 'Fast engines win. Wagers are paid in cash.', firstOutcomeByLoco: { bullet: 3, road: 1.1, kettle: 0.45 },
+        outcomes: [
+          { weight: 50, text: 'You leave them in your smoke and collect the wager. The crew will tell this story for years.', effects: { cash: 120, morale: 14, fuel: -6, condition: -5 } },
+          { weight: 50, text: 'They pull ahead and stay there. You pay up, and the crew sulks.', effects: { cash: -80, morale: -8, fuel: -6, condition: -5 } },
+        ] },
+      { id: 'trade', label: 'Wave them down and trade news and supplies', outcomes: [ { weight: 1, text: 'They swap a spare part for some of your food, and tell you which water towers are dry.', effects: { supplies: -6, spares: 1, morale: 4 } } ] },
+      { id: 'ignore', label: 'Keep to your own business', outcomes: [ { weight: 1, text: 'They toot a mocking whistle as they pass.', effects: { morale: -3 } } ] },
+    ],
+  }),
+  ambush: E({
+    id: 'ambush', title: 'Ambush at Dry Gulch', art: 'ambush', weight: 0,
+    text: '"Rails are blocked with rocks in the gulch," Emmy whispers. "Riders on both rims. This is a holdup."',
+    choices: [
+      { id: 'ram', label: 'Ram the barricade at full steam', hint: 'Heavy engines shrug it off; light ones don\'t.', firstOutcomeByLoco: { kettle: 1.5, road: 1.3, bullet: 0.5 },
+        outcomes: [
+          { weight: 55, text: 'Rock flies everywhere and you burst through before they can reach the cars.', effects: { condition: -12, morale: 8 } },
+          { weight: 45, text: 'You derail a truck on the rubble. By the time you rerail, they have taken a cut of the cargo.', effects: { condition: -24, cash: -120, days: 0.6, morale: -10 } },
+        ] },
+      { id: 'pay', label: 'Pay the toll', requires: [{ resource: 'cash', min: 150 }],
+        outcomes: [ { weight: 1, text: 'You pay. They clear the rocks themselves and ride off laughing.', effects: { cash: -150, morale: -8, days: 0.3 } } ] },
+      { id: 'reverse', label: 'Back out and wait for the marshal at the last siding', outcomes: [ { weight: 1, text: 'The marshal and a posse clear the gulch. It costs you a day and a half.', effects: { days: 1.5, fuel: -5, supplies: -2 } } ] },
     ],
   }),
 };

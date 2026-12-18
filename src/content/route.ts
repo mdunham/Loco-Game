@@ -15,10 +15,10 @@ export const DEPOTS: Depot[] = [
 export const LEGS: Leg[] = [
   { id: 'leg-1', name: 'The Open Prairie', from: 0, to: 1, miles: 170, terrain: 'grade',
     scripted: [ { at: 0.3, kind: 'event', id: 'cattle' }, { at: 0.88, kind: 'crisis', id: 'switchback-grade' } ] },
-  { id: 'leg-2', name: 'High Trestles', from: 1, to: 2, miles: 190, terrain: 'trestle', scripted: [] },
-  { id: 'leg-3', name: 'Silver River Run', from: 2, to: 3, miles: 200, terrain: 'river', scripted: [] },
-  { id: 'leg-4', name: 'The Long Flats', from: 3, to: 4, miles: 210, terrain: 'prairie', scripted: [] },
-  { id: 'leg-5', name: 'The Badlands', from: 4, to: 5, miles: 230, terrain: 'badlands', scripted: [] },
+  { id: 'leg-2', name: 'High Trestles', from: 1, to: 2, miles: 190, terrain: 'trestle', scripted: [ { at: 0.5, kind: 'event', id: 'trestle' } ] },
+  { id: 'leg-3', name: 'Silver River Run', from: 2, to: 3, miles: 200, terrain: 'river', scripted: [ { at: 0.55, kind: 'event', id: 'flood' } ] },
+  { id: 'leg-4', name: 'The Long Flats', from: 3, to: 4, miles: 210, terrain: 'prairie', scripted: [ { at: 0.35, kind: 'event', id: 'rival' }, { at: 0.7, kind: 'event', id: 'dust' } ] },
+  { id: 'leg-5', name: 'The Badlands', from: 4, to: 5, miles: 230, terrain: 'badlands', scripted: [ { at: 0.6, kind: 'event', id: 'ambush' } ] },
 ];
 
 export const TOTAL_MILES = LEGS.reduce((s, l) => s + l.miles, 0);

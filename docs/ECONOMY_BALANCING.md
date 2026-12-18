@@ -43,141 +43,141 @@ strategies live in `tests/strategy.ts`:
 
 10,080 campaign runs = 4 stories × 3 locos × 2 drivers × 4 strategies × 105 seeds,
 plus 1,890 pace-experiment runs. Seeds: seedFromString(`loco-econ-v1:${i}`) for i = 0..104, shared by every combo (common random numbers).
-Simulated in 2.5 s. Cash/days/score columns are over successful runs only; cash includes the final delivery pay.
+Simulated in 2.8 s. Cash/days/score columns are over successful runs only; cash includes the final delivery pay.
 
 #### Overall
 
 | Group | Runs | Completion | Cash p10 | Cash median | Cash p90 | Median days | Median score | Events/run |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| All runs | 10080 | 87.0% | $138 | $321 | $521 | 15.7 | 1951 | 5 |
+| All runs | 10080 | 77.7% | $113 | $215 | $415 | 19.2 | 1784 | 9 |
 
 #### By story
 
 | Group | Runs | Completion | Cash p10 | Cash median | Cash p90 | Median days | Median score | Events/run |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| frontier (start $850) | 2520 | 96.0% | $133 | $291 | $486 | 16.6 | 1847 | 5 |
-| silver (start $750) | 2520 | 90.6% | $211 | $318 | $543 | 16.9 | 2120 | 5 |
-| homestead (start $850) | 2520 | 96.3% | $117 | $317 | $484 | 16.4 | 1870 | 5 |
-| midnight (start $800) | 2520 | 65.3% | $204 | $351 | $584 | 13.9 | 2651 | 5 |
+| frontier (start $850) | 2520 | 87.5% | $131 | $186 | $405 | 20.1 | 1689 | 9 |
+| silver (start $750) | 2520 | 80.0% | $210 | $235 | $463 | 20.7 | 1951 | 9 |
+| homestead (start $850) | 2520 | 90.0% | $111 | $197 | $395 | 20.0 | 1702 | 9 |
+| midnight (start $800) | 2520 | 53.3% | $200 | $224 | $440 | 16.9 | 2516 | 9 |
 
 #### By strategy
 
 | Group | Runs | Completion | Cash p10 | Cash median | Cash p90 | Median days | Median score | Events/run |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| cautious | 2520 | 90.0% | $129 | $229 | $361 | 20.6 | 1930 | 4 |
-| balanced | 2520 | 93.1% | $139 | $321 | $498 | 15.4 | 1976 | 5 |
-| reckless | 2520 | 74.0% | $135 | $294 | $498 | 12.9 | 1839 | 5 |
-| greedy | 2520 | 91.0% | $265 | $433 | $594 | 15.4 | 2007 | 5 |
+| cautious | 2520 | 84.8% | $112 | $201 | $264 | 25.0 | 1756 | 9 |
+| balanced | 2520 | 90.8% | $112 | $213 | $369 | 18.4 | 1802 | 9 |
+| reckless | 2520 | 50.8% | $110 | $212 | $401 | 15.6 | 1700 | 8 |
+| greedy | 2520 | 84.4% | $202 | $343 | $493 | 19.2 | 1820 | 9 |
 
 #### By locomotive (non-Midnight, balanced)
 
 | Group | Runs | Completion | Cash p10 | Cash median | Cash p90 | Median days | Median score | Events/run |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| kettle | 630 | 99.4% | $214 | $407 | $546 | 20.9 | 1878 | 7 |
-| road | 630 | 98.7% | $192 | $340 | $467 | 16.4 | 1946 | 6 |
-| bullet | 630 | 99.5% | $116 | $200 | $326 | 12.1 | 1958 | 4 |
+| kettle | 630 | 96.3% | $151 | $314 | $434 | 23.9 | 1722 | 10 |
+| road | 630 | 96.7% | $112 | $212 | $315 | 19.5 | 1780 | 10 |
+| bullet | 630 | 95.9% | $110 | $133 | $222 | 16.1 | 1776 | 7 |
 
 #### By locomotive (all runs)
 
 | Group | Runs | Completion | Cash p10 | Cash median | Cash p90 | Median days | Median score | Events/run |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| kettle | 3360 | 73.1% | $211 | $400 | $565 | 21.0 | 1851 | 6 |
-| road | 3360 | 92.9% | $194 | $346 | $525 | 15.7 | 1981 | 5 |
-| bullet | 3360 | 95.1% | $128 | $236 | $439 | 12.1 | 2005 | 3 |
+| kettle | 3360 | 69.2% | $134 | $304 | $468 | 24.2 | 1700 | 10 |
+| road | 3360 | 83.4% | $115 | $217 | $407 | 19.3 | 1797 | 9 |
+| bullet | 3360 | 80.6% | $111 | $203 | $312 | 16.1 | 1832 | 7 |
 
 #### By driver
 
 | Group | Runs | Completion | Cash p10 | Cash median | Cash p90 | Median days | Median score | Events/run |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| patrick | 5040 | 86.7% | $137 | $331 | $546 | 15.8 | 1949 | 5 |
-| matthew | 5040 | 87.4% | $143 | $310 | $492 | 15.6 | 1953 | 5 |
+| patrick | 5040 | 77.9% | $113 | $218 | $435 | 19.3 | 1787 | 9 |
+| matthew | 5040 | 77.5% | $113 | $214 | $398 | 19.2 | 1780 | 9 |
 
 #### Story × strategy (completion · median cash · median days)
 
 | | cautious | balanced | reckless | greedy |
 |---|---:|---:|---:|---:|
-| frontier | 98.9% · $195 · 21.4d | 99.5% · $287 · 16.5d | 86.8% · $250 · 13.1d | 98.6% · $413 · 16.4d |
-| silver | 97.5% · $243 · 21.5d | 98.6% · $310 · 16.4d | 69.5% · $264 · 13.6d | 97.0% · $457 · 16.5d |
-| homestead | 99.7% · $213 · 21.3d | 99.5% · $303 · 16.3d | 87.3% · $345 · 12.9d | 98.7% · $404 · 16.2d |
-| midnight | 64.1% · $278 · 14.7d | 74.8% · $372 · 13.7d | 52.4% · $331 · 11.9d | 69.8% · $500 · 14.0d |
+| frontier | 98.3% · $133 · 25.8d | 97.9% · $155 · 19.6d | 58.1% · $161 · 16.0d | 95.9% · $320 · 20.2d |
+| silver | 94.9% · $213 · 25.9d | 92.7% · $217 · 19.6d | 42.4% · $218 · 16.8d | 90.0% · $353 · 20.6d |
+| homestead | 98.4% · $116 · 25.6d | 98.3% · $176 · 19.4d | 65.9% · $170 · 15.7d | 97.3% · $324 · 19.9d |
+| midnight | 47.5% · $204 · 17.6d | 74.4% · $223 · 16.4d | 36.7% · $212 · 14.4d | 54.6% · $348 · 15.8d |
 
 #### Loco × strategy, non-Midnight (completion · median cash · median days)
 
 | | cautious | balanced | reckless | greedy |
 |---|---:|---:|---:|---:|
-| kettle | 99.4% · $300 · 28.0d | 99.4% · $407 · 20.9d | 72.7% · $418 · 17.6d | 99.2% · $489 · 20.9d |
-| road | 99.0% · $241 · 21.4d | 98.7% · $340 · 16.4d | 84.3% · $372 · 13.4d | 97.1% · $441 · 16.4d |
-| bullet | 97.6% · $141 · 16.3d | 99.5% · $200 · 12.1d | 86.7% · $214 · 10.0d | 97.9% · $357 · 12.1d |
+| kettle | 98.9% · $216 · 31.8d | 96.3% · $314 · 23.9d | 57.8% · $302 · 18.9d | 96.5% · $415 · 24.1d |
+| road | 98.1% · $151 · 25.7d | 96.7% · $212 · 19.5d | 67.5% · $211 · 15.6d | 94.1% · $364 · 20.1d |
+| bullet | 94.6% · $132 · 20.0d | 95.9% · $133 · 16.1d | 41.1% · $131 · 12.8d | 92.5% · $269 · 16.0d |
 
 #### Loco × strategy, Midnight only
 
 | | cautious | balanced | reckless | greedy |
 |---|---:|---:|---:|---:|
-| kettle | 1.4% · $265 · 15.9d | 26.7% · $475 · 15.5d | 11.0% · $627 · 15.4d | 19.0% · $585 · 15.5d |
-| road | 91.0% · $237 · 15.2d | 97.6% · $358 · 14.3d | 67.6% · $426 · 13.2d | 91.9% · $492 · 14.7d |
-| bullet | 100.0% · $301 · 14.1d | 100.0% · $363 · 11.6d | 78.6% · $284 · 9.8d | 98.6% · $496 · 11.9d |
+| kettle | 1.9% · $240 · 17.4d | 36.2% · $313 · 17.6d | 13.8% · $490 · 17.5d | 6.2% · $377 · 17.8d |
+| road | 47.1% · $208 · 17.8d | 89.5% · $249 · 17.2d | 56.2% · $263 · 14.9d | 71.9% · $404 · 17.5d |
+| bullet | 93.3% · $204 · 17.5d | 97.6% · $204 · 14.0d | 40.0% · $203 · 12.0d | 85.7% · $293 · 14.3d |
 
 #### Story × loco, balanced (completion · median cash · median days)
 
 | | kettle | road | bullet |
 |---|---:|---:|---:|
-| frontier | 99.5% · $405 · 21.0d | 99.0% · $342 · 16.5d | 100.0% · $185 · 12.1d |
-| silver | 98.6% · $389 · 20.9d | 98.1% · $332 · 16.4d | 99.0% · $266 · 12.4d |
-| homestead | 100.0% · $420 · 20.8d | 99.0% · $343 · 16.3d | 99.5% · $145 · 11.9d |
-| midnight | 26.7% · $475 · 15.5d | 97.6% · $358 · 14.3d | 100.0% · $363 · 11.6d |
+| frontier | 97.6% · $317 · 24.0d | 98.1% · $175 · 19.6d | 98.1% · $133 · 15.8d |
+| silver | 91.9% · $317 · 24.0d | 92.9% · $215 · 19.6d | 93.3% · $213 · 16.5d |
+| homestead | 99.5% · $311 · 23.7d | 99.0% · $207 · 19.3d | 96.2% · $113 · 15.5d |
+| midnight | 36.2% · $313 · 17.6d | 89.5% · $249 · 17.2d | 97.6% · $204 · 14.0d |
 
 #### Pace experiment (balanced bot on Frontier, pace forced)
 
 | Group | Runs | Completion | Cash p10 | Cash median | Cash p90 | Median days | Median score | Events/run |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| easy | 630 | 99.7% | $137 | $288 | $465 | 20.4 | 1885 | 5 |
-| steady | 630 | 99.5% | $133 | $287 | $480 | 16.5 | 1883 | 5 |
-| hard | 630 | 98.3% | $131 | $142 | $331 | 13.3 | 1788 | 4 |
+| easy | 630 | 97.5% | $131 | $165 | $356 | 24.0 | 1699 | 9 |
+| steady | 630 | 97.9% | $131 | $155 | $371 | 19.6 | 1705 | 9 |
+| hard | 630 | 85.4% | $130 | $133 | $218 | 16.5 | 1656 | 8 |
 
 #### Failure causes (all runs)
 
 | Cause | Runs | % of all runs | % of failures |
 |---|---:|---:|---:|
-| mutiny | 583 | 5.8% | 44.6% |
-| deadline | 462 | 4.6% | 35.4% |
-| stranded | 201 | 2.0% | 15.4% |
-| breakdown | 60 | 0.6% | 4.6% |
+| deadline | 791 | 7.8% | 35.2% |
+| mutiny | 737 | 7.3% | 32.8% |
+| stranded | 627 | 6.2% | 27.9% |
+| breakdown | 93 | 0.9% | 4.1% |
 
 #### Failure causes: cautious
 
 | Cause | Runs | % of all runs | % of failures |
 |---|---:|---:|---:|
-| deadline | 168 | 6.7% | 66.9% |
-| mutiny | 58 | 2.3% | 23.1% |
-| stranded | 25 | 1.0% | 10.0% |
+| deadline | 311 | 12.3% | 81.0% |
+| stranded | 45 | 1.8% | 11.7% |
+| mutiny | 28 | 1.1% | 7.3% |
 
 #### Failure causes: balanced
 
 | Cause | Runs | % of all runs | % of failures |
 |---|---:|---:|---:|
-| deadline | 88 | 3.5% | 50.6% |
-| mutiny | 73 | 2.9% | 42.0% |
-| stranded | 13 | 0.5% | 7.5% |
+| deadline | 142 | 5.6% | 61.5% |
+| mutiny | 66 | 2.6% | 28.6% |
+| stranded | 23 | 0.9% | 10.0% |
 
 #### Failure causes: reckless
 
 | Cause | Runs | % of all runs | % of failures |
 |---|---:|---:|---:|
-| mutiny | 373 | 14.8% | 56.9% |
-| stranded | 123 | 4.9% | 18.8% |
-| deadline | 99 | 3.9% | 15.1% |
-| breakdown | 60 | 2.4% | 9.2% |
+| mutiny | 611 | 24.2% | 49.2% |
+| stranded | 435 | 17.3% | 35.1% |
+| deadline | 102 | 4.0% | 8.2% |
+| breakdown | 93 | 3.7% | 7.5% |
 
 #### Failure causes: greedy
 
 | Cause | Runs | % of all runs | % of failures |
 |---|---:|---:|---:|
-| deadline | 107 | 4.2% | 47.3% |
-| mutiny | 79 | 3.1% | 35.0% |
-| stranded | 40 | 1.6% | 17.7% |
+| deadline | 236 | 9.4% | 60.2% |
+| stranded | 124 | 4.9% | 31.6% |
+| mutiny | 32 | 1.3% | 8.2% |
 
 #### Switchback grade handling (runs that reached it)
 
-climb 7560 · double 2520 · helper 0 · runs needing a 2nd climb attempt 0 · rescue drops bought 63
+climb 7560 · double 2520 · helper 0 · runs needing a 2nd climb attempt 0 · rescue drops bought 108
 
 <!-- SIM:END -->

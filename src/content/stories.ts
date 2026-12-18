@@ -19,7 +19,7 @@ export const STORIES: Record<StoryId, Story> = {
   midnight: {
     id: 'midnight', name: 'Midnight', tagline: 'A sealed car, a hard deadline, and no questions.',
     cargo: 'a sealed express car', startCash: 800, deliveryPay: 200, loadFactor: 1.1,
-    eventWeights: { storm: 2.5, bandits: 2 }, deadlineDay: 16, scoreMult: 1.4, lockedUntil: 'first-success',
+    eventWeights: { storm: 2.5, bandits: 2 }, deadlineDay: 18, scoreMult: 1.4, lockedUntil: 'first-success',
   },
 };
 

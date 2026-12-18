@@ -139,3 +139,4 @@ input[type='range'] { width: 100%; accent-color: var(--brass); height: 32px; }
   .screen.line .panel-area, .screen.line .controls { grid-column: 2; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+.scene-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); background: linear-gradient(#6fa6d6, #f2ddb0 70%, #c9a654); }

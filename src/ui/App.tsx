@@ -5,6 +5,7 @@ import { Line } from './Line';
 import { NewRun } from './NewRun';
 import { Saves } from './Saves';
 import { Title } from './Title';
+import { UpdateBanner } from './UpdateBanner';
 import { Yard } from './Yard';
 
 export function App() {
@@ -16,6 +17,7 @@ export function App() {
 
   return (
     <>
+      <UpdateBanner />
       {problems.length > 0 && screen !== 'saves' && (
         <div className="banner warn" role="alert">
           Some saved data couldn't be read. Nothing was overwritten.{' '}
