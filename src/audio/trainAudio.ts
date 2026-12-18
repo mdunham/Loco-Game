@@ -585,6 +585,13 @@ export class TrainSound {
     }
   }
 
+  /** Three quick bell strikes when a switching job is finished. */
+  jobDone() {
+    const rec = sample('bell');
+    const now = this.b.ac.currentTime;
+    for (let i = 0; i < 3; i++) playBuffer(this.b, rec ?? bellBuffer(this.b.ac), { gain: rec ? 0.45 : 0.3, echo: 0.3, rate: 1.12, when: now + i * 0.22 });
+  }
+
   dispose() {
     if (this.disposed) return;
     this.disposed = true;

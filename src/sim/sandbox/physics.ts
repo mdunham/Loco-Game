@@ -6,9 +6,12 @@
  */
 import { LOCO_DRIVE, VEHICLES, isLoco, type VehicleKind } from '../../content/rollingStock';
 import type { EngineId } from '../../content/engines';
+import type { JobsState } from './jobs';
 import { flip, locPose, walk, type Loc, type Network, type SwitchState } from './network';
 
-export const SANDBOX_SCHEMA_VERSION = 1;
+export const SANDBOX_SCHEMA_VERSION = 2;
+
+export type TimeOfDay = 'day' | 'dusk' | 'night';
 const G = 9.81;
 const COUPLER_GAP = 0.6;
 /** Couplings faster than this are "hard" (still couple, but flagged). */
@@ -58,6 +61,10 @@ export interface SandboxState {
   playerTrain: number;
   controls: Controls;
   nextId: number;
+  /** v2: switching jobs progress. */
+  jobs: JobsState;
+  /** v2: lighting the player chose. */
+  time: TimeOfDay;
 }
 
 export interface StepEvents {
@@ -375,7 +382,7 @@ export function newSandbox(loco: EngineId, playerSpot: Omit<Spot, 'kinds'>, cuts
   // Unique vehicle ids
   let vid = 1;
   for (const t of trains) for (const v of t.vehicles) v.id = vid++;
-  return { schemaVersion: SANDBOX_SCHEMA_VERSION, switches: {}, trains, playerTrain: player.id, controls: defaultControls(), nextId: id };
+  return { schemaVersion: SANDBOX_SCHEMA_VERSION, switches: {}, trains, playerTrain: player.id, controls: defaultControls(), nextId: id, jobs: { index: 0, done: 0 }, time: 'day' };
 }
 
 /** Replace the player's locomotive type (only while stopped). */

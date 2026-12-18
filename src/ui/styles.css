@@ -155,8 +155,12 @@ input[type='range'] { width: 100%; accent-color: var(--brass); height: 32px; }
 .overlay.horn-dock .btn.horn { min-width: 120px; min-height: 64px; font-size: 1.1rem; background: var(--rust); border-color: #e2704a; }
 .overlay.horn-dock .btn.horn.active { background: var(--brass); }
 .overlay.horn-dock .btn.small { background: #1e140de6; }
-.overlay.minimap { left: 0.5rem; bottom: 0.5rem; width: min(34vw, 150px); height: auto; background: #1e140d99; border-radius: var(--radius); padding: 3px; }
-.minimap path { fill: none; stroke: #c2ab8a; stroke-width: 6; }
+.overlay.minimap { left: 0.5rem; bottom: 0.5rem; width: min(48vw, 210px); height: auto; background: #1e140d99; border-radius: var(--radius); padding: 3px; cursor: pointer; }
+.overlay.minimap.big { left: 0.4rem; right: 0.4rem; width: auto; top: 50%; bottom: auto; transform: translateY(-50%); background: #1e140df0; z-index: 5; padding: 6px; }
+.minimap .map-label { fill: #f4e6cf; font-size: 42px; text-anchor: middle; paint-order: stroke; stroke: #1e140d; stroke-width: 8px; pointer-events: none; }
+.wide-only { display: none; }
+@media (min-width: 560px) { .wide-only { display: inline; } }
+.minimap path { fill: none; stroke: #c2ab8a; stroke-width: 9; }
 .minimap .sw circle { stroke: #1e140d; stroke-width: 5; cursor: pointer; }
 .minimap .sw .norm { fill: #8fc46a; }
 .minimap .sw .rev { fill: #ffd27a; }
@@ -238,3 +242,7 @@ input[type='range'] { width: 100%; accent-color: var(--brass); height: 32px; }
 @keyframes coach-pulse { 0%, 100% { box-shadow: 0 0 0 2px #e0b35a88; } 50% { box-shadow: 0 0 0 4px #ffd27a, 0 0 18px #ffd27a99; } }
 @media (prefers-reduced-motion: reduce) { .lever.coach .lever-quadrant, .overlay.switch-ahead.coach .btn { animation: none; box-shadow: 0 0 0 3px #ffd27a; } }
 @media (max-width: 420px) { .overlay.tutorial { right: 10.1rem; left: 0.4rem; padding: 0.4rem 0.5rem; } .overlay.tutorial p { font-size: 0.78rem; } .overlay.tutorial .tut-head .small { font-size: 0.7rem; } }
+
+/* Switching job pill */
+.overlay.job-pill { top: 7.1rem; left: 0.5rem; max-width: min(78%, 22rem); background: #1e140dd9; color: var(--ink); border: 1px solid #8a6a40; border-radius: 999px; padding: 0.3rem 0.75rem; font: inherit; font-size: 0.8rem; text-align: left; cursor: pointer; }
+.overlay.job-pill strong { color: var(--brass); margin-left: 0.25rem; }

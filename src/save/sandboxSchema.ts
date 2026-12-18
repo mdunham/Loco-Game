@@ -55,12 +55,19 @@ export function validateSandbox(data: unknown): string[] {
   c.num(ct.indep, 'controls.indep', { min: 0, max: 1 });
   c.bool(ct.sand, 'controls.sand');
   c.num(d.nextId, 'nextId', { int: true, min: 1 });
+  const jobs = c.obj(d.jobs, 'jobs');
+  c.num(jobs.index, 'jobs.index', { int: true, min: 0, max: 999 });
+  c.num(jobs.done, 'jobs.done', { int: true, min: 0 });
+  c.str(d.time, 'time', ['day', 'dusk', 'night']);
   return c.issues;
 }
 
 export const SANDBOX_SLOT: SlotDef<SandboxState> = {
   key: SANDBOX_KEY,
   currentVersion: SANDBOX_SCHEMA_VERSION,
-  migrations: {},
+  migrations: {
+    // v1 → v2: switching jobs and time of day arrive; start at the first job, in daylight.
+    1: (d) => ({ ...d, schemaVersion: 2, jobs: { index: 0, done: 0 }, time: 'day' }),
+  },
   validate: validateSandbox,
 };

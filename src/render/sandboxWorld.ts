@@ -6,13 +6,14 @@
 import * as THREE from 'three';
 import type { CarKind } from '../content/rollingStock';
 import { VEHICLES } from '../content/rollingStock';
+import { crossingSpots } from '../sim/sandbox/crossings';
 import { poseAt, type Network } from '../sim/sandbox/network';
 import { MeshBuilder, groundPatch, makeRng, pick, range, smooth01, xf } from './geom';
 import { YARD_PALETTE as P } from './palette';
 import { addTrack, GAUGE, RAIL_TOP, type PathFn } from './track';
 import { gable, pine, rock, tree, tuft } from './yardWorld';
 
-export const WORLD_BOUNDS = { x0: -640, x1: 640, z0: -640, z1: 520 };
+export const WORLD_BOUNDS = { x0: -1040, x1: 1160, z0: -640, z1: 540 };
 
 interface TrackIndex {
   cell: number;
@@ -55,7 +56,7 @@ function hills(x: number, z: number): number {
   const base = 5 * Math.sin(x / 95) * Math.cos(z / 120) + 3 * Math.sin((x + z) / 63) + 2 * Math.cos((x - 2 * z) / 140);
   // Higher ground to the north (the summit side), and a ridge ring at the edges.
   const north = Math.max(0, (-z - 100) / 40);
-  const edge = Math.max(0, Math.hypot(x / 600, z / 560) - 0.82) * 120;
+  const edge = Math.max(0, Math.hypot(x / 1150, z / 590) - 0.86) * 120;
   return base + north + edge + 4;
 }
 
@@ -104,7 +105,7 @@ export function buildSandboxScenery(net: Network, height: (x: number, z: number)
   const ix = indexTrack(net);
   const { x0, x1, z0, z1 } = WORLD_BOUNDS;
   groundPatch(b, {
-    x0, x1, z0, z1, segX: 128, segZ: 116,
+    x0, x1, z0, z1, segX: 200, segZ: 108,
     height,
     color: (x, _y, z) => {
       const d = nearestTrack(ix, x, z, 1).d;
@@ -143,6 +144,79 @@ export function buildSandboxScenery(net: Network, height: (x: number, z: number)
     for (const [dx, dz] of [[-2.6, -2.6], [2.6, -2.6], [-2.6, 2.6], [2.6, 2.6]] as const) b.box(0.4, 6, 0.4, '#4a3626', xf(q.x + 30 + dx, q.y + 3, q.z - 6 + dz));
     b.wedge(6, 4, 5, '#6b4a30', xf(q.x + 30, q.y + 8, q.z - 6));
   }
+  // Coldwater: a little town south of the line, and the grain elevator at the spur.
+  {
+    const ce = net.nodes.get('CE')!;
+    const town: [number, number, number, number, string][] = [
+      [-60, 30, 10, 8, '#9a6a45'], [-40, 34, 8, 10, '#7f8a6a'], [-20, 30, 12, 9, '#b08a5a'],
+      [5, 36, 9, 7, '#8a5a40'], [-90, 40, 14, 10, '#a37a52'], [-120, 30, 8, 8, '#6f7a8a'],
+    ];
+    for (const [dx, dz, w, d, c] of town) {
+      const x = ce.x + dx;
+      const z = ce.z + dz;
+      const y = height(x, z);
+      const h = 4 + (Math.abs(dx) % 3);
+      b.box(w, h, d, c, xf(x, y + h / 2, z));
+      gable(b, w + 0.6, d + 0.6, 2.2, '#4a3b33', x, y + h, z);
+    }
+    // Team-track platform
+    b.box(60, 1.0, 5, '#b9a88a', xf(ce.x - 30, ce.y + 0.5, ce.z + 5.5));
+    const el = net.nodes.get('EL2')!;
+    const ex = el.x - 30;
+    const ez = el.z - 9;
+    for (let i = 0; i < 4; i++) b.cyl(3.2, 3.2, 22, 14, '#d8d2c4', xf(ex - 10 + i * 6.6, el.y + 11, ez - 3));
+    b.box(8, 30, 8, '#c9c1b0', xf(ex + 18, el.y + 15, ez - 3));
+    gable(b, 9, 9, 3, '#6b5a4a', ex + 18, el.y + 30, ez - 3);
+    b.box(30, 1.2, 4, '#7a6a58', xf(ex, el.y + 9, ez + 3));
+  }
+  // Oil dock at the end of the wye tail: storage tanks and a loading rack.
+  {
+    const o = net.nodes.get('WT2')!;
+    for (const [dx, dz, r] of [[-60, -22, 9], [-35, -24, 7], [-80, -26, 6]] as const) {
+      const x = o.x + dx;
+      const z = o.z + dz;
+      const y = height(x, z);
+      b.cyl(r, r, 8, 16, '#d9d4c8', xf(x, y + 4, z));
+      b.cyl(r * 0.9, r, 0.8, 16, '#b8b2a4', xf(x, y + 8.4, z));
+    }
+    b.box(50, 0.4, 2, '#5a5550', xf(o.x - 40, o.y + 4.2, o.z - 4.5));
+    for (let k = 0; k < 6; k++) b.box(0.3, 4.2, 0.3, '#5a5550', xf(o.x - 62 + k * 9, o.y + 2.1, o.z - 4.5));
+  }
+  // Lookout: a little stone shelter inside the wye.
+  {
+    const w = net.nodes.get('WA')!;
+    const x = w.x;
+    const z = w.z + 100;
+    const y = height(x, z);
+    b.box(6, 3, 5, '#9a9286', xf(x, y + 1.5, z));
+    gable(b, 6.6, 5.6, 1.6, '#5a4a3e', x, y + 3, z);
+  }
+  // Grade crossings: a road across the track with crossbuck posts.
+  for (const c of crossingSpots(net)) {
+    const ax = Math.cos(c.heading + Math.PI / 2);
+    const az = -Math.sin(c.heading + Math.PI / 2);
+    for (let t = -90; t < 90; t += 4) {
+      const xa = c.x + ax * t;
+      const za = c.z + az * t;
+      const xb = c.x + ax * (t + 4);
+      const zb = c.z + az * (t + 4);
+      const ya = Math.abs(t) < 4 ? c.y + 0.12 : height(xa, za) + 0.08;
+      const yb = Math.abs(t + 4) < 4 ? c.y + 0.12 : height(xb, zb) + 0.08;
+      const mx = (xa + xb) / 2;
+      const mz = (za + zb) / 2;
+      const pitch = Math.atan2(yb - ya, 4);
+      b.box(4.2, 0.12, 6.5, Math.abs(t) < 6 ? '#5b5248' : '#6e6255', xf(mx, (ya + yb) / 2, mz, 0, c.heading + Math.PI / 2, pitch, 1, 1, 1));
+    }
+    for (const side of [-1, 1]) {
+      // Posts stand on the road's right-hand side, facing the traffic.
+      const px = c.x + ax * side * 6 + Math.cos(c.heading) * side * 4.5;
+      const pz = c.z + az * side * 6 - Math.sin(c.heading) * side * 4.5;
+      b.cyl(0.12, 0.14, 4.4, 8, '#e8e4dc', xf(px, c.y + 2.2, pz));
+      for (const r of [0.6, -0.6]) b.box(2.4, 0.32, 0.06, '#f2efe6', xf(px, c.y + 3.9, pz, r, c.heading, 0));
+      b.box(1.3, 0.4, 0.3, '#1d1b1a', xf(px, c.y + 3.1, pz, 0, c.heading, 0));
+    }
+  }
+
   // Labels as signboards at named nodes.
   for (const n of net.nodes.values()) {
     if (!n.label || n.id === 'M2') continue;

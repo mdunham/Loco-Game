@@ -6,9 +6,11 @@ const W = Math.PI;
 const S = (3 * Math.PI) / 2;
 
 /**
- * The sandbox railroad (~3.5 km): a graded main loop with a passing siding at
- * the station, a three-track yard off the west side, and a steep branch up to
- * the quarry. Elevations are rail-head metres; the loop climbs ~2.7% on the
+ * The sandbox railroad (~7 km): a graded main loop with a passing siding at
+ * the station, a three-track yard off the west side, a steep branch up to
+ * the quarry, the Coldwater line east (run-around loop and grain elevator
+ * spur) and the high line west to the Lookout wye (turn your train) and
+ * the oil dock. Elevations are rail-head metres; the loop climbs ~2.7% on the
  * east side to a summit on the north side.
  */
 export const SANDBOX_LAYOUT: Layout = {
@@ -41,6 +43,24 @@ export const SANDBOX_LAYOUT: Layout = {
     { id: 'Q1', x: 20, z: -330, y: 17, heading: (3 * Math.PI) / 4 },
     { id: 'Q2', x: -110, z: -420, y: 21, heading: W },
     { id: 'Q3', x: -250, z: -420, y: 21, heading: W, label: 'Quarry' },
+    // Coldwater line (east): leaves the main at M3, run-around loop and elevator spur at Coldwater
+    { id: 'C1', x: 560, z: 300, y: 0, heading: E },
+    { id: 'C2', x: 740, z: 300, y: -1, heading: E },
+    { id: 'CA', x: 820, z: 300, y: -1, heading: E },
+    { id: 'CR1', x: 870, z: 306, y: -1, heading: E },
+    { id: 'CR2', x: 950, z: 306, y: -1, heading: E },
+    { id: 'CB', x: 1000, z: 300, y: -1, heading: E },
+    { id: 'CE', x: 1070, z: 300, y: -1, heading: E, label: 'Coldwater' },
+    { id: 'EL1', x: 900, z: 282, y: -1, heading: E },
+    { id: 'EL2', x: 990, z: 282, y: -1, heading: E, label: 'Grain elevator' },
+    // High line (west): climbs from M8 to the Lookout wye, with an oil dock on one tail
+    { id: 'H1', x: -560, z: -250, y: 15, heading: W },
+    { id: 'H2', x: -720, z: -110, y: 18, heading: S },
+    { id: 'WA', x: -720, z: 0, y: 18, heading: S, label: 'Lookout wye' },
+    { id: 'WB', x: -820, z: 140, y: 18, heading: E },
+    { id: 'WC', x: -620, z: 140, y: 18, heading: E },
+    { id: 'WT1', x: -940, z: 140, y: 18, heading: E },
+    { id: 'WT2', x: -500, z: 140, y: 18, heading: E, label: 'Oil dock' },
   ],
   edges: [
     { id: 'm1', a: 'M1', aSide: 'fwd', b: 'P1', bSide: 'back' },
@@ -71,6 +91,26 @@ export const SANDBOX_LAYOUT: Layout = {
     { id: 'q1', a: 'Q0', aSide: 'fwd', b: 'Q1', bSide: 'back' },
     { id: 'q2', a: 'Q1', aSide: 'fwd', b: 'Q2', bSide: 'back' },
     { id: 'q3', a: 'Q2', aSide: 'fwd', b: 'Q3', bSide: 'back' },
+    // Coldwater line (M3 becomes a junction; the main line stays the normal leg)
+    { id: 'c1', a: 'M3', aSide: 'fwd', b: 'C1', bSide: 'back' },
+    { id: 'c2', a: 'C1', aSide: 'fwd', b: 'C2', bSide: 'back' },
+    { id: 'c3', a: 'C2', aSide: 'fwd', b: 'CA', bSide: 'back' },
+    { id: 'c4', a: 'CA', aSide: 'fwd', b: 'CB', bSide: 'back' },
+    { id: 'c5', a: 'CA', aSide: 'fwd', b: 'CR1', bSide: 'back', bend: 0.3 },
+    { id: 'c6', a: 'CR1', aSide: 'fwd', b: 'CR2', bSide: 'back' },
+    { id: 'c7', a: 'CR2', aSide: 'fwd', b: 'CB', bSide: 'back', bend: 0.3 },
+    { id: 'c8', a: 'CB', aSide: 'fwd', b: 'CE', bSide: 'back' },
+    { id: 'e1', a: 'C2', aSide: 'fwd', b: 'EL1', bSide: 'back', bend: 0.35 },
+    { id: 'e2', a: 'EL1', aSide: 'fwd', b: 'EL2', bSide: 'back' },
+    // High line and wye (M8 becomes a junction)
+    { id: 'h1', a: 'M8', aSide: 'fwd', b: 'H1', bSide: 'back' },
+    { id: 'h2', a: 'H1', aSide: 'fwd', b: 'H2', bSide: 'back', bend: 0.45 },
+    { id: 'h3', a: 'H2', aSide: 'fwd', b: 'WA', bSide: 'back' },
+    { id: 'w1', a: 'WA', aSide: 'fwd', b: 'WB', bSide: 'fwd', bend: 0.5 },
+    { id: 'w2', a: 'WA', aSide: 'fwd', b: 'WC', bSide: 'back', bend: 0.5 },
+    { id: 'w3', a: 'WB', aSide: 'fwd', b: 'WC', bSide: 'back' },
+    { id: 'w4', a: 'WB', aSide: 'back', b: 'WT1', bSide: 'fwd' },
+    { id: 'w5', a: 'WC', aSide: 'fwd', b: 'WT2', bSide: 'back' },
   ],
 };
 
@@ -82,4 +122,38 @@ export const SWITCH_NAMES: Record<string, { name: string; legs: [string, string]
   YA: { name: 'Yard ladder 1', legs: ['Yard 1', 'Yards 2-3'] },
   YB: { name: 'Yard ladder 2', legs: ['Yard 2', 'Yard 3'] },
   Q0: { name: 'Quarry junction', legs: ['Main line', 'Quarry branch'] },
+  M3: { name: 'Coldwater junction', legs: ['Main line', 'Coldwater line'] },
+  C2: { name: 'Elevator switch', legs: ['Coldwater', 'Grain elevator'] },
+  CA: { name: 'Coldwater west', legs: ['Main track', 'Run-around'] },
+  CB: { name: 'Coldwater east', legs: ['Main track', 'Run-around'] },
+  M8: { name: 'High line junction', legs: ['Main line', 'High line'] },
+  WA: { name: 'Wye top', legs: ['West leg', 'East leg'] },
+  WB: { name: 'Wye west', legs: ['Wye top', 'Wye base'] },
+  WC: { name: 'Wye east', legs: ['Wye top', 'Wye base'] },
 };
+
+/** Places where cars can be spotted for jobs: an edge and a range along it (metres from its start). */
+export interface Industry {
+  id: string;
+  name: string;
+  /** Short hint on how to get there. */
+  where: string;
+  edge: string;
+  from: number;
+  to: number;
+}
+
+export const INDUSTRIES: Industry[] = [
+  { id: 'quarry', name: 'the Quarry', where: 'up the quarry branch from Quarry junction', edge: 'q3', from: 0, to: 1e9 },
+  { id: 'elevator', name: 'the Grain elevator', where: 'on the Coldwater line, take the elevator switch', edge: 'e2', from: 0, to: 1e9 },
+  { id: 'oil', name: 'the Oil dock', where: 'on the high line, past the Lookout wye', edge: 'w5', from: 0, to: 1e9 },
+  { id: 'coldwater', name: 'Coldwater team track', where: 'at the far end of the Coldwater line', edge: 'c8', from: 0, to: 1e9 },
+  { id: 'yard', name: 'Yard track 1', where: 'in the yard off the west side', edge: 'y2', from: 0, to: 1e9 },
+];
+
+/** Road crossings: an edge and the distance along it. */
+export const CROSSINGS = [
+  { id: 'X1', edge: 'c1', s: 140, road: 'Coldwater Road' },
+  { id: 'X2', edge: 'm1', s: 50, road: 'Ember Tank Road' },
+  { id: 'X3', edge: 'm6', s: 150, road: 'Ridge Road' },
+] as const;

@@ -16,5 +16,6 @@ export function initialSandbox(loco: EngineId): SandboxState {
     { edge: 'y5', s: len('y5') - 4, dir: 1, kinds: ['tank', 'tank', 'hopper'] },
     { edge: 'q3', s: len('q3') - 4, dir: 1, kinds: ['hopper', 'hopper', 'hopper'] },
     { edge: 's2', s: 120, dir: 1, kinds: ['boxcar', 'flat'] },
+    { edge: 'e2', s: len('e2') - 4, dir: 1, kinds: ['hopper', 'boxcar'] },
   ]);
 }

@@ -1,9 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CROSSING_PATTERN, playHornPattern } from '../audio/horns';
+import { Ambience } from '../audio/ambience';
 import { TrainSound } from '../audio/trainAudio';
 import { ENGINES, type EngineId } from '../content/engines';
 import { VEHICLES, isLoco } from '../content/rollingStock';
 import { SWITCH_NAMES } from '../content/sandboxLayout';
+import { allPlacements, crossingActive, crossingSpots } from '../sim/sandbox/crossings';
+import { checkJobs, describeJob, industryOf, jobProgress, JOBS } from '../sim/sandbox/jobs';
 import { SANDBOX_NET as NET, initialSandbox } from '../content/sandboxSetup';
 import type { CameraMode } from '../render/SandboxScene';
 import { MPS_TO_MPH } from '../sim/drive';
@@ -78,7 +81,9 @@ export function Sandbox() {
   const [controls, setControls] = useState<Controls>(() => ({ ...initial.state.controls, emergency: false, sand: false }));
   const controlsRef = useRef(controls);
   const [camera, setCamera] = useState<CameraMode>('chase');
-  const [showMap, setShowMap] = useState(true);
+  /** Map: hidden, small corner map, or a big one for throwing switches. */
+  const [mapMode, setMapMode] = useState<'off' | 'small' | 'big'>('small');
+  const cycleMap = useCallback(() => setMapMode((m) => (m === 'off' ? 'small' : m === 'small' ? 'big' : 'off')), []);
   const [toast, setToast] = useState<string | null>(initial.problem);
   const [hud, setHud] = useState<Hud | null>(null);
   const [bell, setBell] = useState(false);
@@ -104,6 +109,19 @@ export function Sandbox() {
   useEffect(() => {
     sound.current?.setBell(bell);
   }, [bell, soundLoco]);
+  const time = hud?.state.time ?? initial.state.time;
+  const ambience = useRef<Ambience | null>(null);
+  useEffect(() => {
+    const a = Ambience.create(simRef.current.time);
+    ambience.current = a;
+    return () => {
+      a?.dispose();
+      if (ambience.current === a) ambience.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    ambience.current?.setTime(time);
+  }, [time]);
 
   useEffect(() => {
     controlsRef.current = controls;
@@ -133,6 +151,8 @@ export function Sandbox() {
     let lastHeading: number | null = null;
     let curvature = 0;
     let axleKey = '';
+    const spots = crossingSpots(NET);
+    let heard = spots.map(() => ({ active: false, dist: Infinity }));
     let axles: number[] = [];
     const frame = (now: number) => {
       const dt = Math.min((now - last) / 1000, 0.1);
@@ -169,10 +189,22 @@ export function Sandbox() {
         trainBrake: t.trainBrake, trainBrakeTarget: c.emergency ? 1 : c.trainBrake, indep: t.indepBrake,
         emergency: c.emergency, slipping: r.events.slipping, curvature, axles,
       }, dt);
+      ambience.current?.update(dt, heard);
       hudT += dt;
       saveT += dt;
       if (hudT > 0.1) {
         hudT = 0;
+        // Crossings: which are working, and how far each is from your engine.
+        const all = allPlacements(NET, r.state);
+        const me = all.find((v) => isLoco(v.p.vehicle.kind) && t.vehicles.includes(v.p.vehicle));
+        heard = spots.map((c) => ({ active: crossingActive(c, all), dist: me ? Math.hypot(me.p.x - c.x, me.p.z - c.z) : Infinity }));
+        // Jobs: done when the cars are spotted, standing and cut off from the engine.
+        const jr = checkJobs(NET, simRef.current, simRef.current.jobs);
+        if (jr.completed) {
+          simRef.current = { ...simRef.current, jobs: jr.jobs };
+          flash(`Job done: ${describeJob(jr.completed)}. Next: ${describeJob(JOBS[jr.jobs.index]!)}.`);
+          sound.current?.jobDone();
+        }
         const forward = t.speed > 0.2 || (Math.abs(t.speed) <= 0.2 && controlsRef.current.reverser >= 0);
         const lead = forward ? t.front : rearLoc(NET, r.state.switches, t);
         const ahead = switchAhead(NET, lead, 400);
@@ -189,7 +221,7 @@ export function Sandbox() {
           consist: t.vehicles.map((v) => ({ id: v.id, kind: v.kind })),
           loco: playerLoco(r.state),
           tick: tick++,
-          state: r.state,
+          state: simRef.current,
         });
         // Tutorial: advance as soon as the player has done what the current step asks.
         const ts = tutRef.current;
@@ -259,7 +291,7 @@ export function Sandbox() {
           break;
         case 'KeyX': if (!e.repeat) set({ sand: true }); break;
         case 'KeyC': setCamera((m) => CAMERAS[(CAMERAS.indexOf(m) + 1) % CAMERAS.length]!); break;
-        case 'KeyM': setShowMap((v) => !v); break;
+        case 'KeyM': cycleMap(); break;
         default: return;
       }
       e.preventDefault();
@@ -273,7 +305,7 @@ export function Sandbox() {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
     };
-  }, [set, flash]);
+  }, [set, flash, cycleMap]);
 
   const endTutorial = useCallback(() => {
     markTutorialSeen(store);
@@ -292,7 +324,7 @@ export function Sandbox() {
     <div className="screen sandbox">
       <div className="viewport">
         <Suspense fallback={<LoadingScreen />}>
-          <SandboxScene net={NET} simRef={simRef} speedRef={speedRef} locoKind={loco} slipping={hud?.slipping ?? false} camera={camera} reducedMotion={reducedMotion} />
+          <SandboxScene net={NET} simRef={simRef} speedRef={speedRef} locoKind={loco} slipping={hud?.slipping ?? false} camera={camera} reducedMotion={reducedMotion} time={time} />
         </Suspense>
         <div className="overlay top">
           <button type="button" className="btn small" onClick={() => { save(); go('title'); }}>☰</button>
@@ -305,8 +337,8 @@ export function Sandbox() {
               <span title="Engine brake">EB<i style={{ width: `${(hud?.indepBrake ?? 0) * 100}%` }} /></span>
             </div>
           </div>
-          <button type="button" className="btn small" onClick={() => setCamera((m) => CAMERAS[(CAMERAS.indexOf(m) + 1) % CAMERAS.length]!)}>🎥 {CAMERA_LABEL[camera]}</button>
-          <button type="button" className="btn small" aria-pressed={showMap} onClick={() => setShowMap((v) => !v)}>🗺</button>
+          <button type="button" className="btn small" aria-label={`Camera: ${CAMERA_LABEL[camera]}`} onClick={() => setCamera((m) => CAMERAS[(CAMERAS.indexOf(m) + 1) % CAMERAS.length]!)}>🎥<span className="wide-only"> {CAMERA_LABEL[camera]}</span></button>
+          <button type="button" className="btn small" aria-pressed={mapMode !== 'off'} aria-label="Map: small, big or hidden" onClick={cycleMap}>🗺</button>
           <button type="button" className="btn small shed-open" onClick={() => setShedOpen(true)} aria-label="Engine shed: change engine">🚂</button>
           <button type="button" className="btn small" aria-label="How to drive" title="How to drive" onClick={() => setTutStep(0)}>?</button>
         </div>
@@ -319,7 +351,16 @@ export function Sandbox() {
             </button>
           </div>
         )}
-        {showMap && hud && <Minimap state={hud.state} onThrow={doThrow} />}
+        {mapMode !== 'off' && hud && <Minimap state={hud.state} onThrow={doThrow} big={mapMode === 'big'} onResize={() => setMapMode((m) => (m === 'big' ? 'small' : 'big'))} />}
+        {hud && (() => {
+          const job = JOBS[hud.state.jobs.index % JOBS.length]!;
+          const have = Math.min(job.count, jobProgress(NET, hud.state, job));
+          return (
+            <button type="button" className="overlay job-pill" onClick={() => flash(`${describeJob(job)}: ${industryOf(job.industry).where}. Leave the cars standing there, uncoupled from your engine.`)}>
+              <span className="muted small">Job {hud.state.jobs.done + 1}</span> {describeJob(job)} <strong>{have}/{job.count}</strong>
+            </button>
+          );
+        })()}
         {toast && <div className="overlay toast" role="status">{toast}</div>}
         {step && tutStep !== null && (
           <div className="overlay tutorial" role="dialog" aria-label="How to drive">
@@ -404,6 +445,11 @@ export function Sandbox() {
             save();
             flash('Sandbox reset.');
           }}>Reset world</button>
+          <button type="button" className="btn small" onClick={() => {
+            const next = time === 'day' ? 'dusk' : time === 'dusk' ? 'night' : 'day';
+            simRef.current = { ...simRef.current, time: next };
+            flash(next === 'day' ? 'Daylight.' : next === 'dusk' ? 'Dusk: headlight on.' : 'Night: headlight on. Watch for the crossing lights.');
+          }}>{time === 'day' ? '☀️ Day' : time === 'dusk' ? '🌅 Dusk' : '🌙 Night'}</button>
         </div>
       )}
       {shedOpen && (
@@ -424,7 +470,7 @@ export function Sandbox() {
   );
 }
 
-function Minimap({ state, onThrow }: { state: SandboxState; onThrow: (node: string) => void }) {
+function Minimap({ state, onThrow, big, onResize }: { state: SandboxState; onThrow: (node: string) => void; big: boolean; onResize: () => void }) {
   const paths = useMemo(() => {
     const out: string[] = [];
     for (const e of NET.edges.values()) out.push(e.pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.z.toFixed(1)}`).join(''));
@@ -435,19 +481,27 @@ function Minimap({ state, onThrow }: { state: SandboxState; onThrow: (node: stri
     [state],
   );
   return (
-    <svg className="overlay minimap" viewBox="-460 -470 920 760" role="img" aria-label="Track map">
+    <svg className={`overlay minimap ${big ? 'big' : ''}`} viewBox="-990 -470 2120 820" role="img" aria-label="Track map. Tap a dot to throw a switch."
+      onClick={onResize}>
       {paths.map((d, i) => <path key={i} d={d} />)}
       {[...NET.switches.keys()].map((id) => {
         const n = NET.nodes.get(id)!;
         const st = state.switches[id] ?? 0;
         return (
-          <g key={id} className="sw" onClick={() => onThrow(id)}>
-            <circle cx={n.x} cy={n.z} r={16} className={st ? 'rev' : 'norm'} />
+          <g key={id} className="sw" onClick={(e) => {
+            if (!big) return; // the small map just opens the big one
+            e.stopPropagation();
+            onThrow(id);
+          }}>
+            <circle cx={n.x} cy={n.z} r={big ? 24 : 18} className={st ? 'rev' : 'norm'} />
             <title>{SWITCH_NAMES[id]?.name}: {SWITCH_NAMES[id]?.legs[st]}</title>
           </g>
         );
       })}
-      {vehicles.map((v, i) => <circle key={i} cx={v.x} cy={v.z} r={v.loco ? 11 : 7} className={v.player ? 'me' : 'car'} />)}
+      {vehicles.map((v, i) => <circle key={i} cx={v.x} cy={v.z} r={v.loco ? 16 : 10} className={v.player ? 'me' : 'car'} />)}
+      {big && [...NET.nodes.values()].filter((n) => n.label).map((n) => (
+        <text key={n.id} x={n.x} y={n.z - 30} className="map-label">{n.label}</text>
+      ))}
     </svg>
   );
 }
