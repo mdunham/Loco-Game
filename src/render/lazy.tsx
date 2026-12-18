@@ -3,13 +3,14 @@
  * separate chunk, so the title screen and menus appear quickly on phones.
  */
 import { lazy, Suspense, type ComponentProps } from 'react';
+import { LoadingScreen } from '../ui/LoadingScreen';
 
 const YardSceneLazy = lazy(() => import('./YardScene').then((m) => ({ default: m.YardScene })));
 const LineSceneLazy = lazy(() => import('./LineScene').then((m) => ({ default: m.LineScene })));
 const GradeSceneLazy = lazy(() => import('./LineScene').then((m) => ({ default: m.GradeScene })));
 
 function Loading() {
-  return <div className="scene-loading" role="status">Raising steam…</div>;
+  return <LoadingScreen />;
 }
 
 export function YardScene(props: ComponentProps<typeof YardSceneLazy>) {

@@ -1,0 +1,475 @@
+/**
+ * Running sounds for the player's train, all synthesized:
+ * - Road (diesel-electric): prime mover that spools between notches, exhaust,
+ *   turbo whine and traction-motor hum.
+ * - Kettle (steam): exhaust chuffs locked to wheel rotation (four per driver
+ *   turn, accented), blower hiss and a quiet air pump at a stand.
+ * - Bullet (electric): inverter "singing" at low speed, motor whine, fans.
+ * - Everyone: rail-joint clicks per axle, rolling rumble, flange squeal on
+ *   curves, brake-pipe exhaust, brake-shoe squeal, coupler clanks, the bell.
+ * TrainSound.update() is called every animation frame with the sim's state.
+ */
+import type { LocoId } from '../content/types';
+import { bus, cached, noise, playBuffer, type Bus } from './context';
+
+export interface TrainSoundInput {
+  loco: LocoId;
+  notch: number;
+  /** m/s, signed. */
+  speed: number;
+  /** Actual train-brake application 0..1 and the handle's target. */
+  trainBrake: number;
+  trainBrakeTarget: number;
+  indep: number;
+  emergency: boolean;
+  slipping: boolean;
+  /** 1/m, absolute. */
+  curvature: number;
+  /** Axle positions behind the front of the train, metres. */
+  axles: number[];
+}
+
+const JOINT = 11.9; // 39 ft jointed rail
+const DRIVER_CIRCUMFERENCE = 4.4; // Kettle's 1.4 m drivers
+
+function clickBuffer(ac: AudioContext) {
+  return cached(ac, 'click', 0.14, (d, rate) => {
+    for (let i = 0; i < d.length; i++) {
+      const t = i / rate;
+      const thud = Math.sin(2 * Math.PI * 62 * t) * Math.exp(-t * 38);
+      const tick = (Math.random() * 2 - 1) * Math.exp(-t * 160);
+      const ring = Math.sin(2 * Math.PI * 1830 * t) * Math.exp(-t * 90) * 0.25;
+      d[i] = thud * 0.9 + tick * 0.6 + ring;
+    }
+  });
+}
+
+function chuffBuffer(ac: AudioContext) {
+  // A burst of exhaust: noise with a quick attack and a breathy tail.
+  return cached(ac, 'chuff', 0.45, (d, rate) => {
+    let lp = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / rate;
+      const env = Math.min(1, t / 0.008) * Math.exp(-t * 9);
+      const n = Math.random() * 2 - 1;
+      lp += (n - lp) * 0.35;
+      d[i] = (lp * 0.8 + n * 0.25) * env;
+    }
+  });
+}
+
+function clankBuffer(ac: AudioContext) {
+  // Knuckle coupler: inharmonic steel partials, a crack and a low body thump.
+  const partials = [187, 433, 1121, 1764, 2390, 3480];
+  return cached(ac, 'clank', 1.2, (d, rate) => {
+    for (let i = 0; i < d.length; i++) {
+      const t = i / rate;
+      let v = 0;
+      partials.forEach((f, k) => {
+        v += Math.sin(2 * Math.PI * f * t + k) * Math.exp(-t * (4 + k * 3)) / (k + 1.2);
+      });
+      v += (Math.random() * 2 - 1) * Math.exp(-t * 60) * 0.9;
+      v += Math.sin(2 * Math.PI * 48 * t) * Math.exp(-t * 14) * 1.1;
+      d[i] = v * 0.5;
+    }
+  });
+}
+
+function bellBuffer(ac: AudioContext) {
+  // Locomotive bell: brass partials around 520 Hz with a long ring.
+  const f0 = 520;
+  const ratios: [number, number, number][] = [[0.5, 0.5, 1.2], [1, 1, 2], [1.19, 0.55, 2.6], [1.5, 0.45, 3.2], [2, 0.6, 3.5], [2.66, 0.35, 5], [3.4, 0.2, 7]];
+  return cached(ac, 'bell', 2.2, (d, rate) => {
+    for (let i = 0; i < d.length; i++) {
+      const t = i / rate;
+      let v = 0;
+      for (const [r, a, decay] of ratios) v += Math.sin(2 * Math.PI * f0 * r * t) * a * Math.exp(-t * decay);
+      v *= Math.min(1, t / 0.002);
+      d[i] = v * 0.28;
+    }
+  });
+}
+
+interface Loop {
+  src: AudioScheduledSourceNode;
+  gain: GainNode;
+}
+
+export class TrainSound {
+  private b: Bus;
+  private nodes: AudioNode[] = [];
+  private loops: AudioScheduledSourceNode[] = [];
+  private loco: LocoId;
+  // Diesel
+  private rpm = 0.3;
+  private load = 0;
+  private fire?: OscillatorNode;
+  private sub?: OscillatorNode;
+  private engineLp?: BiquadFilterNode;
+  private engineGain?: GainNode;
+  private lope?: OscillatorNode;
+  private exhaust?: Loop & { bp: BiquadFilterNode };
+  private turbo?: Loop & { osc: OscillatorNode };
+  // Electric / traction motors
+  private motor?: Loop & { osc: OscillatorNode; osc2: OscillatorNode };
+  private inverter?: Loop & { osc: OscillatorNode };
+  // Steam
+  private chuffAcc = 0;
+  private chuffCount = 0;
+  private blower?: Loop;
+  private pumpT = 0;
+  // Shared
+  private rumble?: Loop & { lp: BiquadFilterNode };
+  private squeal?: Loop & { osc: OscillatorNode; osc2: OscillatorNode };
+  private brakeSqueal?: Loop & { osc: OscillatorNode };
+  private airHiss?: Loop & { bp: BiquadFilterNode };
+  private travelled = 0;
+  private lastAxleJoint: number[] = [];
+  private lastTB = 0;
+  private lastIndep = 0;
+  private wasMoving = false;
+  private bellTimer: ReturnType<typeof setInterval> | null = null;
+  private disposed = false;
+
+  constructor(b: Bus, loco: LocoId) {
+    this.b = b;
+    this.loco = loco;
+    this.build();
+  }
+
+  static create(loco: LocoId): TrainSound | null {
+    const b = bus();
+    return b ? new TrainSound(b, loco) : null;
+  }
+
+  private gainNode(v = 0): GainNode {
+    const g = this.b.ac.createGain();
+    g.gain.value = v;
+    this.nodes.push(g);
+    return g;
+  }
+
+  private noiseLoop(): { src: AudioBufferSourceNode } {
+    const src = this.b.ac.createBufferSource();
+    src.buffer = noise(this.b.ac);
+    src.loop = true;
+    src.start(this.b.ac.currentTime, Math.random());
+    this.loops.push(src);
+    return { src };
+  }
+
+  private osc(type: OscillatorType, f: number): OscillatorNode {
+    const o = this.b.ac.createOscillator();
+    o.type = type;
+    o.frequency.value = f;
+    o.start();
+    this.loops.push(o);
+    return o;
+  }
+
+  private filter(type: BiquadFilterType, f: number, q = 0.7): BiquadFilterNode {
+    const n = this.b.ac.createBiquadFilter();
+    n.type = type;
+    n.frequency.value = f;
+    n.Q.value = q;
+    this.nodes.push(n);
+    return n;
+  }
+
+  private build() {
+    const { out } = this.b;
+    // Rolling rumble (everyone).
+    {
+      const { src } = this.noiseLoop();
+      const lp = this.filter('lowpass', 180, 0.5);
+      const gain = this.gainNode(0);
+      src.connect(lp).connect(gain).connect(out);
+      this.rumble = { src, gain, lp };
+    }
+    // Flange squeal.
+    {
+      const osc = this.osc('sine', 2700);
+      const osc2 = this.osc('sine', 4150);
+      const gain = this.gainNode(0);
+      const g2 = this.gainNode(0.4);
+      osc.connect(gain);
+      osc2.connect(g2).connect(gain);
+      gain.connect(out);
+      this.squeal = { src: osc, gain, osc, osc2 };
+    }
+    // Brake shoe squeal.
+    {
+      const osc = this.osc('triangle', 1650);
+      const gain = this.gainNode(0);
+      const bp = this.filter('bandpass', 1650, 4);
+      osc.connect(bp).connect(gain).connect(out);
+      this.brakeSqueal = { src: osc, gain, osc };
+    }
+    // Brake pipe exhaust.
+    {
+      const { src } = this.noiseLoop();
+      const bp = this.filter('bandpass', 2400, 0.8);
+      const gain = this.gainNode(0);
+      src.connect(bp).connect(gain).connect(out);
+      this.airHiss = { src, gain, bp };
+    }
+
+    if (this.loco === 'road') {
+      // Prime mover: firing pulses through a body filter, a half-rate sub and a lumpy
+      // once-per-revolution amplitude lope.
+      const fire = this.osc('sawtooth', 84);
+      const sub = this.osc('square', 42);
+      const subG = this.gainNode(0.35);
+      const engineLp = this.filter('lowpass', 320, 1.5);
+      const lopeDepth = this.gainNode(0.07);
+      const engineGain = this.gainNode(0.18);
+      const lope = this.osc('sine', 5.3);
+      lope.connect(lopeDepth).connect(engineGain.gain);
+      fire.connect(engineLp);
+      sub.connect(subG).connect(engineLp);
+      engineLp.connect(engineGain).connect(out);
+      Object.assign(this, { fire, sub, engineLp, engineGain, lope });
+      // Exhaust roar.
+      const { src } = this.noiseLoop();
+      const bp = this.filter('bandpass', 260, 1.1);
+      const eg = this.gainNode(0);
+      src.connect(bp).connect(eg).connect(out);
+      this.exhaust = { src, gain: eg, bp };
+      // Turbo.
+      const t = this.osc('sine', 1200);
+      const tg = this.gainNode(0);
+      t.connect(tg).connect(out);
+      this.turbo = { src: t, gain: tg, osc: t };
+    }
+    if (this.loco === 'road' || this.loco === 'bullet') {
+      const osc = this.osc('sawtooth', 100);
+      const osc2 = this.osc('sine', 200);
+      const lp = this.filter('lowpass', 1800, 1);
+      const gain = this.gainNode(0);
+      const g2 = this.gainNode(0.6);
+      osc.connect(lp);
+      osc2.connect(g2).connect(lp);
+      lp.connect(gain).connect(out);
+      this.motor = { src: osc, gain, osc, osc2 };
+    }
+    if (this.loco === 'bullet') {
+      const osc = this.osc('square', 340);
+      const bp = this.filter('bandpass', 700, 1.2);
+      const gain = this.gainNode(0);
+      osc.connect(bp).connect(gain).connect(out);
+      this.inverter = { src: osc, gain, osc };
+      // Cooling fans: a steady low whoosh.
+      const { src } = this.noiseLoop();
+      const fbp = this.filter('bandpass', 180, 0.9);
+      const fg = this.gainNode(0.035);
+      src.connect(fbp).connect(fg).connect(out);
+    }
+    if (this.loco === 'kettle') {
+      // Blower / safety-valve simmer.
+      const { src } = this.noiseLoop();
+      const hp = this.filter('highpass', 3000, 0.5);
+      const gain = this.gainNode(0.018);
+      src.connect(hp).connect(gain).connect(out);
+      this.blower = { src, gain };
+    }
+  }
+
+  private chuff(when: number, strength: number, speed: number, accent: number) {
+    const { ac } = this.b;
+    const f = this.filter('bandpass', 380 + Math.random() * 160 + speed * 6, 0.9);
+    const rate = 0.85 + Math.min(speed, 25) * 0.025 + Math.random() * 0.06;
+    playBuffer(this.b, chuffBuffer(ac), { gain: strength * accent, rate, when, filter: f });
+  }
+
+  update(p: TrainSoundInput, dt: number) {
+    if (this.disposed) return;
+    const { ac } = this.b;
+    const now = ac.currentTime;
+    const v = Math.abs(p.speed);
+    const set = (param: AudioParam, value: number, tc = 0.08) => param.setTargetAtTime(value, now, tc);
+
+    // Rolling rumble.
+    if (this.rumble) {
+      set(this.rumble.gain.gain, v < 0.05 ? 0 : Math.min(0.2, 0.02 + v * 0.007));
+      set(this.rumble.lp.frequency, 120 + v * 22);
+    }
+
+    // Rail joints: one click per axle per joint, quieter further back.
+    this.travelled += p.speed * dt;
+    const axles = p.axles.slice(0, 24);
+    if (this.lastAxleJoint.length !== axles.length) this.lastAxleJoint = axles.map((o) => Math.floor((this.travelled - o) / JOINT));
+    if (v > 0.3) {
+      const click = clickBuffer(ac);
+      axles.forEach((o, i) => {
+        const j = Math.floor((this.travelled - o) / JOINT);
+        if (j !== this.lastAxleJoint[i]) {
+          this.lastAxleJoint[i] = j;
+          const gain = Math.min(0.55, 0.08 + v * 0.02) / (1 + o / 18);
+          playBuffer(this.b, click, { gain, rate: 0.9 + Math.random() * 0.2 + Math.min(v, 30) * 0.004, when: now + Math.random() * 0.01 });
+        }
+      });
+    } else {
+      this.lastAxleJoint = axles.map((o) => Math.floor((this.travelled - o) / JOINT));
+    }
+
+    // Flange squeal on tight curves.
+    if (this.squeal) {
+      const amt = Math.max(0, p.curvature - 1 / 220) * 220;
+      const flutter = 0.6 + 0.4 * Math.sin(now * 7.3) * Math.sin(now * 2.1);
+      const g = v > 1.5 ? Math.min(0.05, amt * 0.035) * Math.min(1, v / 6) * flutter : 0;
+      set(this.squeal.gain.gain, g, 0.15);
+      set(this.squeal.osc.frequency, 2600 + Math.sin(now * 1.7) * 140);
+      set(this.squeal.osc2.frequency, 4100 + Math.sin(now * 2.3) * 200);
+    }
+
+    // Brakes.
+    const brake = Math.max(p.trainBrake, p.indep * 0.7);
+    if (this.brakeSqueal) {
+      const g = v > 0.2 && v < 7 && brake > 0.2 ? (brake - 0.2) * (1 - v / 7) * 0.09 : 0;
+      set(this.brakeSqueal.gain.gain, g, 0.1);
+      set(this.brakeSqueal.osc.frequency, 1500 + v * 40 + Math.sin(now * 5) * 30);
+    }
+    if (this.airHiss) {
+      const applying = p.emergency ? p.trainBrake < 0.98 : p.trainBrakeTarget > p.trainBrake + 0.015;
+      const g = applying ? (p.emergency ? 0.32 : 0.07) : 0;
+      set(this.airHiss.gain.gain, g, applying ? 0.04 : 0.25);
+      set(this.airHiss.bp.frequency, p.emergency ? 900 : 2400);
+    }
+    // Releasing: a short "pssh". Independent brake moves: a smaller one.
+    if (this.lastTB - p.trainBrakeTarget > 0.05) this.puff(0.08, 3200);
+    if (Math.abs(p.indep - this.lastIndep) > 0.2) this.puff(0.05, 4000);
+    this.lastTB = p.trainBrakeTarget;
+    this.lastIndep = p.indep;
+    // Slack run-in thunk when a train comes to a stand under brake.
+    const moving = v > 0.4;
+    if (this.wasMoving && v < 0.08 && brake > 0.1) this.clank(0.25);
+    if (moving) this.wasMoving = true;
+    else if (v < 0.08) this.wasMoving = false;
+
+    // Motive power.
+    const notch = p.notch;
+    if (this.loco === 'road' && this.fire && this.sub && this.engineLp && this.engineGain && this.lope) {
+      const targetRpm = 0.35 + (notch / 8) * 0.65 + (p.slipping ? 0.05 : 0);
+      const rate = targetRpm > this.rpm ? 0.13 : 0.2; // spools up slower than it drops
+      this.rpm += Math.sign(targetRpm - this.rpm) * Math.min(Math.abs(targetRpm - this.rpm), rate * dt);
+      this.load += (notch / 8 - this.load) * Math.min(1, dt * 1.5);
+      const fireHz = 240 * this.rpm; // 16 cylinders, two-stroke: 16 firings per rev
+      set(this.fire.frequency, fireHz, 0.05);
+      set(this.sub.frequency, fireHz / 2, 0.05);
+      set(this.lope.frequency, fireHz / 16, 0.05);
+      set(this.engineLp.frequency, 220 + fireHz * 1.2 + this.load * 500, 0.1);
+      set(this.engineGain.gain, 0.12 + this.load * 0.14, 0.15);
+      if (this.exhaust) {
+        set(this.exhaust.gain.gain, 0.03 + this.load * 0.16, 0.2);
+        set(this.exhaust.bp.frequency, 180 + this.rpm * 260, 0.2);
+      }
+      if (this.turbo) {
+        const spool = Math.max(0, this.rpm - 0.55) / 0.45;
+        set(this.turbo.gain.gain, spool * spool * 0.025, 0.4);
+        set(this.turbo.osc.frequency, 900 + spool * 2600, 0.6);
+      }
+    }
+    if (this.motor) {
+      const pull = notch > 0 ? notch / 8 : 0.15;
+      const base = this.loco === 'bullet' ? 38 : 22;
+      const g = v < 0.2 ? 0 : Math.min(this.loco === 'bullet' ? 0.07 : 0.035, (0.01 + pull * 0.05) * Math.min(1, v / 2));
+      set(this.motor.gain.gain, g, 0.12);
+      set(this.motor.osc.frequency, 30 + v * base, 0.05);
+      set(this.motor.osc2.frequency, (30 + v * base) * 2.02, 0.05);
+    }
+    if (this.inverter) {
+      // Low-speed inverter "singing": stepped carrier frequencies as the train starts.
+      const steps = [340, 382, 428, 454, 509, 572, 642, 680];
+      const idx = Math.min(steps.length - 1, Math.floor(v / 1.1));
+      const g = notch > 0 && v > 0.05 && v < 9 ? 0.035 * (notch / 8 + 0.3) : 0;
+      set(this.inverter.gain.gain, g, 0.08);
+      set(this.inverter.osc.frequency, steps[idx]! + (v % 1.1) * 30, 0.03);
+    }
+    if (this.loco === 'kettle') {
+      // Four exhaust beats per driver revolution, accented like a real two-cylinder engine.
+      const wheelSpeed = v * (p.slipping ? 2.6 : 1);
+      this.chuffAcc += wheelSpeed * dt;
+      const spacing = DRIVER_CIRCUMFERENCE / 4;
+      const strength = notch > 0 ? 0.12 + (notch / 8) * 0.5 : v > 0.5 ? 0.03 : 0;
+      let n = 0;
+      while (this.chuffAcc >= spacing && n < 6) {
+        this.chuffAcc -= spacing;
+        const accent = [1, 0.7, 0.9, 0.62][this.chuffCount++ % 4]!;
+        if (strength > 0) this.chuff(now + n * 0.005, strength, v, accent);
+        n++;
+      }
+      if (this.chuffAcc > spacing) this.chuffAcc = 0;
+      if (this.blower) set(this.blower.gain.gain, notch === 0 ? 0.03 : 0.015, 0.5);
+      // Air pump panting at a stand.
+      if (v < 0.1) {
+        this.pumpT += dt;
+        if (this.pumpT > 1.6) {
+          this.pumpT = 0;
+          this.puff(0.035, 1400);
+          this.thump(0.06);
+        }
+      }
+    }
+  }
+
+  /** A burst of air. */
+  puff(gain: number, freq: number) {
+    const { ac } = this.b;
+    const f = ac.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = freq;
+    f.Q.value = 0.7;
+    playBuffer(this.b, chuffBuffer(ac), { gain: gain * 3, rate: 0.6, filter: f });
+  }
+
+  private thump(gain: number) {
+    playBuffer(this.b, clickBuffer(this.b.ac), { gain, rate: 0.6 });
+  }
+
+  /** Coupler or slack clank. */
+  clank(strength: number, cascade = 0) {
+    const { ac } = this.b;
+    const buf = clankBuffer(ac);
+    const now = ac.currentTime;
+    playBuffer(this.b, buf, { gain: 0.35 * strength, rate: 0.95 + Math.random() * 0.1, echo: 0.25 });
+    for (let i = 1; i <= cascade; i++) {
+      playBuffer(this.b, buf, { gain: (0.28 * strength) / (1 + i * 0.6), rate: 0.85 + Math.random() * 0.2, when: now + i * 0.16 + Math.random() * 0.03 });
+    }
+  }
+
+  setBell(on: boolean) {
+    if (on && !this.bellTimer) {
+      const ring = () => playBuffer(this.b, bellBuffer(this.b.ac), { gain: 0.32, echo: 0.3, rate: 1 + Math.random() * 0.004 });
+      ring();
+      this.bellTimer = setInterval(ring, 640);
+    } else if (!on && this.bellTimer) {
+      clearInterval(this.bellTimer);
+      this.bellTimer = null;
+    }
+  }
+
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.setBell(false);
+    const t = this.b.ac.currentTime;
+    for (const s of this.loops) {
+      try {
+        s.stop(t + 0.05);
+      } catch {
+        /* already stopped */
+      }
+    }
+    window.setTimeout(() => this.nodes.forEach((n) => n.disconnect()), 200);
+  }
+}
+
+/** A short mechanical detent click for cab levers. */
+export function uiDetent() {
+  const b = bus();
+  if (!b) return;
+  const f = b.ac.createBiquadFilter();
+  f.type = 'highpass';
+  f.frequency.value = 900;
+  playBuffer(b, clickBuffer(b.ac), { gain: 0.18, rate: 2.2, filter: f });
+}

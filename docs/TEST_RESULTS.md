@@ -66,3 +66,20 @@ Typecheck, lint, 200/200 tests and build pass. Deployed the same way (deploy job
 | Reload keeps the run; deep link falls back to the app; offline reload loads the title | Pass |
 | Console errors, page errors, HTTP 4xx/5xx | None |
 | Update banner for returning visitors | NOT TESTED live (needs a visitor holding the previous service worker) |
+
+## 2026-12-18 (session 3): sandbox, levers, sounds, loading screen
+
+Typecheck and lint clean; 223/223 tests pass (9 files, includes 23 sandbox tests); build passes. Headless Chromium against `vite preview`, all observed:
+
+| Check | Result |
+|---|---|
+| Loading screen shows key art + title, fades and is removed (~1.8 s); portrait 412×900 and landscape 900×420 screenshots reviewed | Pass |
+| Sandbox: drag levers (Reverser FWD, Engine brake REL, Throttle N5) | Pass |
+| 25 mph after 10 s at N5; switch-ahead pill shows; horn press/release | Pass |
+| Throttle to IDLE, train brake FULL, reverser refused past N while moving; 0 mph after 25 s | Pass |
+| Throw a switch from the minimap, saved as `{"P1":1}`; position identical after reload | Pass |
+| Cab view (Road, Kettle, Bullet) and orbit view screenshots reviewed | Pass |
+| Story flow (new run, cattle card, refresh identical, grade climb, reload) | Pass |
+| Page errors / console errors | None |
+| Sound quality by ear | NOT TESTED (headless; code paths run without errors) |
+| Real phone | NOT TESTED |

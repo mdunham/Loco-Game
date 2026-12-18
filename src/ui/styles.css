@@ -139,4 +139,65 @@ input[type='range'] { width: 100%; accent-color: var(--brass); height: 32px; }
   .screen.line .panel-area, .screen.line .controls { grid-column: 2; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
-.scene-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); background: linear-gradient(#6fa6d6, #f2ddb0 70%, #c9a654); }
+
+/* Sandbox */
+.screen.sandbox { height: 100dvh; min-height: 0; }
+.screen.sandbox .viewport { flex: 1 1 auto; min-height: 0; }
+.gauges { background: #1e140dcc; padding: 0.25rem 0.6rem; border-radius: var(--radius); font-variant-numeric: tabular-nums; flex: 1; min-width: 0; }
+.gauges .big { font-size: 1.6rem; }
+.bars { display: flex; gap: 0.5rem; font-size: 0.7rem; color: var(--muted); }
+.bars span { display: flex; align-items: center; gap: 0.25rem; flex: 1; }
+.bars i { display: block; height: 6px; background: var(--rust); border-radius: 3px; min-width: 2px; }
+.overlay.switch-ahead { top: 4.6rem; left: 50%; transform: translateX(-50%); max-width: 92%; }
+.overlay.switch-ahead .btn { background: #1e140de6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.overlay.toast { bottom: 5.5rem; left: 50%; transform: translateX(-50%); background: #1e140de6; padding: 0.5rem 0.9rem; border-radius: var(--radius); max-width: 90%; text-align: center; }
+.overlay.horn-dock { right: 0.6rem; bottom: 0.6rem; display: flex; flex-direction: column; align-items: flex-end; gap: 0.4rem; }
+.overlay.horn-dock .btn.horn { min-width: 120px; min-height: 64px; font-size: 1.1rem; background: var(--rust); border-color: #e2704a; }
+.overlay.horn-dock .btn.horn.active { background: var(--brass); }
+.overlay.horn-dock .btn.small { background: #1e140de6; }
+.overlay.minimap { left: 0.5rem; bottom: 0.5rem; width: min(34vw, 150px); height: auto; background: #1e140d99; border-radius: var(--radius); padding: 3px; }
+.minimap path { fill: none; stroke: #c2ab8a; stroke-width: 6; }
+.minimap .sw circle { stroke: #1e140d; stroke-width: 5; cursor: pointer; }
+.minimap .sw .norm { fill: #8fc46a; }
+.minimap .sw .rev { fill: #ffd27a; }
+.minimap .car { fill: #9a8f80; }
+.minimap .me { fill: #ef7a5a; }
+.cab-controls { display: flex; align-items: stretch; justify-content: space-between; gap: 0.35rem; padding: 0.4rem 0.5rem 0.5rem; background: linear-gradient(#2a1c12, #1a110b); border-top: 2px solid #5a4028; }
+.cab-buttons { display: flex; flex-direction: column; gap: 0.4rem; justify-content: center; flex: 0 0 auto; }
+.cab-buttons .btn { min-height: 52px; min-width: 64px; padding: 0.3rem 0.5rem; }
+.lever { flex: 1 1 0; min-width: 0; max-width: 96px; display: flex; flex-direction: column; align-items: stretch; gap: 0.15rem; user-select: none; -webkit-user-select: none; }
+.lever.disabled { opacity: 0.45; }
+.lever-readout { align-self: center; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 0.95rem; color: var(--brass); background: #0d0805; border: 1px solid #5a4028; border-radius: 6px; padding: 0 0.4rem; min-width: 3.2rem; text-align: center; }
+.lever-readout.danger { color: #fff; background: #b3261e; }
+.lever-readout.brake { color: #ffb4a0; }
+.lever-name { font-size: 0.62rem; line-height: 1.1; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; text-align: center; min-height: 2.2em; }
+.lever-quadrant { position: relative; width: 100%; height: 164px; touch-action: none; cursor: grab; outline: none; border-radius: 10px; }
+.lever-quadrant:focus-visible { box-shadow: 0 0 0 2px var(--brass); }
+.lever-slot { position: absolute; left: 22px; top: 10px; bottom: 10px; width: 12px; transform: translateX(-50%); background: linear-gradient(90deg, #050302, #2a1d12 45%, #050302); border-radius: 6px; box-shadow: inset 0 1px 3px #000, 0 0 0 1px #6b5038; }
+.lever-tick { position: absolute; left: 42px; transform: translateY(-50%); font-size: 0.6rem; line-height: 1; color: #a48d6c; pointer-events: none; padding-left: 6px; border-left: 2px solid #6b5038; }
+.lever-tick.on { color: #fff; border-left-color: var(--brass); }
+.lever-tick.power { color: #d9b46a; }
+.lever-tick.brake { color: #ff9e85; }
+.lever-tick.danger { color: #ff6b5b; font-weight: 700; }
+.lever-handle { position: absolute; left: 22px; width: 38px; height: 26px; transform: translate(-50%, -50%); transition: top 0.07s ease-out; pointer-events: none; }
+.lever-handle b { position: absolute; inset: 0; border-radius: 8px; border: 1px solid #0008; box-shadow: 0 3px 6px #000c, inset 0 2px 2px #fff6, inset 0 -3px 3px #0006; }
+.lever-brass .lever-handle b { background: linear-gradient(#ffe2a0, #c98f2e 55%, #7d5517); }
+.lever-red .lever-handle b { background: linear-gradient(#ff9e85, #c8402a 55%, #6e1a0e); }
+.lever-steel .lever-handle b { background: linear-gradient(#e6ecef, #8a979e 55%, #3e474c); }
+.lever-black .lever-handle b { background: linear-gradient(#77695c, #2d241d 55%, #0c0907); }
+@media (max-width: 380px) { .lever-tick { font-size: 0.52rem; left: 38px; } .lever-handle { width: 32px; } }
+@media (max-height: 720px) { .lever-quadrant { height: 136px; } }
+@media (pointer: coarse) { .screen.sandbox .hint { display: none; } }
+.consist { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; padding: 0.4rem 0.6rem; background: #1e140d; border-top: 1px solid #5a4028; }
+.consist-item { display: inline-flex; align-items: center; gap: 0.2rem; }
+.chip { background: var(--panel2); border-radius: 8px; padding: 0.25rem 0.5rem; font-size: 0.8rem; }
+.chip.loco { background: var(--rust); }
+.cut { background: none; border: 1px dashed var(--muted); color: var(--ink); border-radius: 6px; min-width: 32px; min-height: 32px; cursor: pointer; }
+.cut:disabled { opacity: 0.35; }
+.swap { display: inline-flex; align-items: center; gap: 0.2rem; margin-left: auto; background: #2b1d14; border-radius: var(--radius); padding: 0.15rem; }
+@media (min-width: 900px) {
+  .screen.sandbox { display: grid; grid-template-columns: 1fr 380px; grid-template-rows: 1fr auto auto; }
+  .screen.sandbox .viewport { grid-column: 1; grid-row: 1 / span 3; }
+  .screen.sandbox .cab-controls, .screen.sandbox .consist, .screen.sandbox .hint { grid-column: 2; }
+  .screen.sandbox .cab-controls { align-content: start; }
+}

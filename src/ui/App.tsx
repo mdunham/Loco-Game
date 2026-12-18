@@ -6,7 +6,7 @@ import { NewRun } from './NewRun';
 import { Saves } from './Saves';
 import { Title } from './Title';
 import { UpdateBanner } from './UpdateBanner';
-import { Yard } from './Yard';
+import { Sandbox } from './Sandbox';
 
 export function App() {
   const screen = useGame((s) => s.screen);
@@ -25,7 +25,7 @@ export function App() {
         </div>
       )}
       {screen === 'title' && <Title />}
-      {screen === 'yard' && <Yard />}
+      {screen === 'yard' && <Sandbox />}
       {screen === 'newRun' && <NewRun />}
       {screen === 'line' && <Line />}
       {screen === 'saves' && <Saves />}

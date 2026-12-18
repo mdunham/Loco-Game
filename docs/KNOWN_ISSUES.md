@@ -9,4 +9,7 @@
 - `parseImport` size limit counts characters, not bytes.
 - `validateRun` doesn't flag a non-null `pendingEvent`/`crisis` in the wrong phase (harmless; resolvers check the phase).
 - Mobile frame rate: NOT TESTED on real hardware.
-- No ambient audio yet (only horns).
+- Sounds are synthesized, not recorded; quality is subjective and NOT TESTED by ear in this environment (headless only checks the code runs without errors).
+- Sandbox: switch stands/levers aren't drawn in 3D yet (switches are thrown from the HUD pill or the minimap).
+- Sandbox save isn't included in JSON export/import yet (export covers profile and run).
+- Haptics (`navigator.vibrate`) don't exist on iPhone Safari; levers still click audibly.

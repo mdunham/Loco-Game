@@ -1,8 +1,18 @@
 /**
- * Synthesized horns (Web Audio, no sample files). Each voice sustains until
- * stop() is called; callers wire stop() to pointerup, pointercancel,
- * pointerleave, lostpointercapture, blur and visibilitychange.
+ * Synthesized horns and whistles (Web Audio, no sample files). Each voice
+ * sustains until stop() is called; callers wire stop() to pointerup,
+ * pointercancel, lostpointercapture, blur and visibilitychange.
+ *
+ * Model: every chime is a pair of slightly detuned oscillators feeding a
+ * resonant band-pass (the bell of the horn), a soft clipper for brassiness,
+ * and a breath-noise band tuned to the chime. Pitch "scoops" up as air or
+ * steam pressure builds, with a slow vibrato. The whole voice also feeds the
+ * shared outdoor echo.
  */
+import { bus, driveCurve, noise } from './context';
+
+export { setMasterVolume } from './context';
+
 export type HornId = 'steam-chime' | 'diesel-air' | 'electric-twotone';
 
 export interface HornVoice {
@@ -10,115 +20,164 @@ export interface HornVoice {
 }
 
 interface HornRecipe {
-  /** Fundamental frequencies of the chord, Hz. */
+  /** Chime fundamentals, Hz. */
   notes: number[];
   wave: OscillatorType;
-  /** Low-pass cutoff, Hz. */
+  /** Resonance of each chime's bell, as a multiple of its fundamental. */
+  bell: number;
+  bellQ: number;
+  /** Overall tone ceiling, Hz. */
   cutoff: number;
-  /** Amount of breathy noise 0..1. */
+  /** Soft-clip drive (1 = clean). */
+  drive: number;
+  /** Breath noise level 0..1 per chime. */
   breath: number;
+  breathQ: number;
   attack: number;
   release: number;
-  /** Slight pitch scoop on attack (fraction of pitch). */
+  /** Start pitch as a fraction below the note. */
   scoop: number;
+  scoopTime: number;
+  vibratoHz: number;
+  vibratoCents: number;
   /** Two-tone alternation period in seconds (0 = chord). */
   alternate: number;
   gain: number;
+  echo: number;
 }
 
 export const HORN_RECIPES: Record<HornId, HornRecipe> = {
-  // Kettle: a steam chime whistle, soft and breathy, minor-sixth chord.
-  'steam-chime': { notes: [370, 440, 554, 622], wave: 'triangle', cutoff: 2600, breath: 0.35, attack: 0.12, release: 0.35, scoop: 0.04, alternate: 0, gain: 0.16 },
-  // Road: a diesel five-chime air horn, brassy and loud.
-  'diesel-air': { notes: [262, 311, 370, 415, 494], wave: 'sawtooth', cutoff: 1500, breath: 0.08, attack: 0.05, release: 0.18, scoop: 0.02, alternate: 0, gain: 0.09 },
-  // Bullet: a bright electric two-tone horn that alternates.
-  'electric-twotone': { notes: [660, 880], wave: 'square', cutoff: 3200, breath: 0, attack: 0.02, release: 0.08, scoop: 0, alternate: 0.42, gain: 0.07 },
+  // Kettle: a three-chime steam whistle, low and mournful (C# minor), lots of steam.
+  'steam-chime': {
+    notes: [277, 330, 415], wave: 'triangle', bell: 1, bellQ: 9, cutoff: 3800, drive: 1.4,
+    breath: 0.55, breathQ: 22, attack: 0.18, release: 0.32, scoop: 0.09, scoopTime: 0.35,
+    vibratoHz: 4.2, vibratoCents: 9, alternate: 0, gain: 0.34, echo: 0.6,
+  },
+  // Road: a five-chime air horn (D#, F#, G#, B, D#), brassy and loud.
+  'diesel-air': {
+    notes: [311, 370, 415, 494, 622], wave: 'sawtooth', bell: 2, bellQ: 2.2, cutoff: 2600, drive: 3.2,
+    breath: 0.06, breathQ: 6, attack: 0.06, release: 0.16, scoop: 0.05, scoopTime: 0.12,
+    vibratoHz: 6.5, vibratoCents: 4, alternate: 0, gain: 0.3, echo: 0.5,
+  },
+  // Bullet: a bright high-low two-tone, the kind an express sounds through a station.
+  'electric-twotone': {
+    notes: [740, 587], wave: 'sawtooth', bell: 1.5, bellQ: 3, cutoff: 4200, drive: 2.4,
+    breath: 0.03, breathQ: 6, attack: 0.025, release: 0.09, scoop: 0.02, scoopTime: 0.05,
+    vibratoHz: 0, vibratoCents: 0, alternate: 0.55, gain: 0.26, echo: 0.4,
+  },
 };
 
-let ctx: AudioContext | null = null;
-let master: GainNode | null = null;
-let volume = 0.8;
-
-export function setMasterVolume(v: number) {
-  volume = Math.max(0, Math.min(1, v));
-  if (master) master.gain.value = volume;
-}
-
-function audio(): AudioContext | null {
-  if (typeof window === 'undefined') return null;
-  const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!Ctor) return null;
-  if (!ctx) {
-    ctx = new Ctor();
-    master = ctx.createGain();
-    master.gain.value = volume;
-    master.connect(ctx.destination);
-  }
-  if (ctx.state === 'suspended') void ctx.resume();
-  return ctx;
-}
-
-function noiseBuffer(ac: AudioContext): AudioBuffer {
-  const buf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  return buf;
-}
-
 export function startHorn(id: HornId): HornVoice {
-  const ac = audio();
-  if (!ac || !master) return { stop() {} };
+  const b = bus();
+  if (!b) return { stop() {} };
+  const { ac } = b;
   const r = HORN_RECIPES[id];
   const t0 = ac.currentTime;
+
   const out = ac.createGain();
   out.gain.setValueAtTime(0, t0);
   out.gain.linearRampToValueAtTime(r.gain, t0 + r.attack);
+  const shaper = ac.createWaveShaper();
+  shaper.curve = driveCurve(r.drive);
+  shaper.oversample = '2x';
   const lp = ac.createBiquadFilter();
   lp.type = 'lowpass';
   lp.frequency.value = r.cutoff;
-  lp.Q.value = 0.8;
-  lp.connect(out);
-  out.connect(master);
+  lp.Q.value = 0.7;
+  shaper.connect(lp).connect(out);
+  out.connect(b.out);
+  const send = ac.createGain();
+  send.gain.value = r.echo;
+  out.connect(send).connect(b.echo);
 
   const sources: AudioScheduledSourceNode[] = [];
-  const gains: GainNode[] = [];
+  const chimeGains: GainNode[] = [];
+
+  // Shared vibrato.
+  let vib: OscillatorNode | null = null;
+  let vibAmt: GainNode | null = null;
+  if (r.vibratoHz > 0) {
+    vib = ac.createOscillator();
+    vib.frequency.value = r.vibratoHz;
+    vibAmt = ac.createGain();
+    vibAmt.gain.setValueAtTime(0, t0);
+    vibAmt.gain.linearRampToValueAtTime(r.vibratoCents, t0 + 0.6);
+    vib.connect(vibAmt);
+    vib.start(t0);
+    sources.push(vib);
+  }
+
+  const chimeMix = r.alternate ? 1 : 1 / Math.sqrt(r.notes.length);
   r.notes.forEach((f, i) => {
-    const o = ac.createOscillator();
-    o.type = r.wave;
-    o.frequency.setValueAtTime(f * (1 - r.scoop), t0);
-    o.frequency.linearRampToValueAtTime(f, t0 + r.attack * 1.5);
-    o.detune.value = (i % 2 ? 1 : -1) * 4;
-    const g = ac.createGain();
-    g.gain.value = r.alternate ? (i === 0 ? 1 : 0) : 1 / r.notes.length;
-    o.connect(g).connect(lp);
-    o.start(t0);
-    sources.push(o);
-    gains.push(g);
+    const chime = ac.createGain();
+    chime.gain.value = r.alternate ? (i === 0 ? 1 : 0) : 1;
+    const bell = ac.createBiquadFilter();
+    bell.type = 'bandpass';
+    bell.frequency.value = f * r.bell;
+    bell.Q.value = r.bellQ;
+    const dry = ac.createGain();
+    dry.gain.value = chimeMix * 0.5;
+    const body = ac.createGain();
+    body.gain.value = chimeMix * 1.6;
+    for (const det of [-5, 6]) {
+      const o = ac.createOscillator();
+      o.type = r.wave;
+      o.frequency.setValueAtTime(f * (1 - r.scoop), t0);
+      o.frequency.exponentialRampToValueAtTime(f, t0 + r.scoopTime);
+      o.detune.value = det + (i % 2 ? 3 : -3);
+      if (vibAmt) vibAmt.connect(o.detune);
+      o.connect(dry);
+      o.connect(bell);
+      o.start(t0);
+      sources.push(o);
+    }
+    bell.connect(body);
+    dry.connect(chime);
+    body.connect(chime);
+    if (r.breath > 0) {
+      const n = ac.createBufferSource();
+      n.buffer = noise(ac);
+      n.loop = true;
+      n.loopStart = Math.random() * 0.5;
+      const bp = ac.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(f * (1 - r.scoop), t0);
+      bp.frequency.exponentialRampToValueAtTime(f, t0 + r.scoopTime);
+      bp.Q.value = r.breathQ;
+      const ng = ac.createGain();
+      ng.gain.value = r.breath * chimeMix * 3;
+      n.connect(bp).connect(ng).connect(chime);
+      n.start(t0, Math.random() * 0.5);
+      sources.push(n);
+    }
+    chime.connect(shaper);
+    chimeGains.push(chime);
   });
 
+  // Steam whistles hiss a little as the valve cracks open.
+  if (id === 'steam-chime') {
+    const n = ac.createBufferSource();
+    n.buffer = noise(ac);
+    n.loop = true;
+    const hp = ac.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 2500;
+    const ng = ac.createGain();
+    ng.gain.setValueAtTime(0.25, t0);
+    ng.gain.exponentialRampToValueAtTime(0.04, t0 + 0.5);
+    n.connect(hp).connect(ng).connect(out);
+    n.start(t0);
+    sources.push(n);
+  }
+
   let altTimer: ReturnType<typeof setInterval> | null = null;
-  if (r.alternate && gains.length >= 2) {
+  if (r.alternate && chimeGains.length >= 2) {
     let which = 0;
     altTimer = setInterval(() => {
       which = 1 - which;
       const t = ac.currentTime;
-      gains.forEach((g, i) => g.gain.setTargetAtTime(i === which ? 1 : 0, t, 0.01));
+      chimeGains.forEach((g, i) => g.gain.setTargetAtTime(i === which ? 1 : 0, t, 0.012));
     }, r.alternate * 1000);
-  }
-
-  if (r.breath > 0) {
-    const n = ac.createBufferSource();
-    n.buffer = noiseBuffer(ac);
-    n.loop = true;
-    const bp = ac.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.value = r.notes[0]! * 3;
-    bp.Q.value = 1.2;
-    const ng = ac.createGain();
-    ng.gain.value = r.breath;
-    n.connect(bp).connect(ng).connect(lp);
-    n.start(t0);
-    sources.push(n);
   }
 
   let stopped = false;
@@ -131,8 +190,45 @@ export function startHorn(id: HornId): HornVoice {
       out.gain.cancelScheduledValues(t);
       out.gain.setValueAtTime(out.gain.value, t);
       out.gain.linearRampToValueAtTime(0, t + r.release);
-      sources.forEach((s) => s.stop(t + r.release + 0.05));
-      setTimeout(() => out.disconnect(), (r.release + 0.2) * 1000);
+      // Pitch sags as pressure drops.
+      sources.forEach((s) => {
+        if (s instanceof OscillatorNode && s !== vib) s.frequency.setTargetAtTime(s.frequency.value * 0.96, t, r.release / 2);
+        s.stop(t + r.release + 0.05);
+      });
+      setTimeout(() => {
+        out.disconnect();
+        send.disconnect();
+      }, (r.release + 1.2) * 1000);
     },
   };
 }
+
+/**
+ * Plays a horn pattern: durations in seconds, alternating sound/silence,
+ * e.g. the grade-crossing signal [1.2, 0.4, 1.2, 0.4, 0.5, 0.4, 2.0]
+ * (long, long, short, long). Returns a cancel function.
+ */
+export function playHornPattern(id: HornId, pattern: number[]): () => void {
+  let cancelled = false;
+  let voice: HornVoice | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const stepAt = (i: number) => {
+    if (cancelled || i >= pattern.length) return;
+    if (i % 2 === 0) voice = startHorn(id);
+    timer = setTimeout(() => {
+      if (i % 2 === 0) {
+        voice?.stop();
+        voice = null;
+      }
+      stepAt(i + 1);
+    }, pattern[i]! * 1000);
+  };
+  stepAt(0);
+  return () => {
+    cancelled = true;
+    if (timer) clearTimeout(timer);
+    voice?.stop();
+  };
+}
+
+export const CROSSING_PATTERN = [1.2, 0.35, 1.2, 0.35, 0.45, 0.35, 2.0];

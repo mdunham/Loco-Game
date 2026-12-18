@@ -11,12 +11,12 @@ export function Title() {
       <div className="hero">
         <img src="/icon.svg" alt="" className="logo" width={96} height={96} />
         <h1>Loco</h1>
-        <p className="tagline">Six depots. Five legs. One railroad west.</p>
+        <p className="tagline">Drive steam, diesel and high-speed trains. Throw the switches, couple the cars, lean on the horn.</p>
       </div>
       <nav className="menu">
         {active && (
-          <button type="button" className="btn primary" onClick={() => go('line')}>
-            Continue: {STORIES[active.story].name}, day {Math.floor(active.day)} near {DEPOTS[active.depotIndex]!.name}
+          <button type="button" className="btn" onClick={() => go('line')}>
+            Continue story: {STORIES[active.story].name}, day {Math.floor(active.day)} near {DEPOTS[active.depotIndex]!.name}
           </button>
         )}
         {ended && (
@@ -24,11 +24,11 @@ export function Title() {
             See last run result
           </button>
         )}
-        <button type="button" className={`btn ${active ? '' : 'primary'}`} onClick={() => go('newRun')}>
-          {active ? 'Start a new run on The Line' : 'Ride The Line'}
+        <button type="button" className="btn primary" onClick={() => go('yard')}>
+          🚂 Drive: Sandbox railroad
         </button>
-        <button type="button" className="btn" onClick={() => go('yard')}>
-          The Yard (free drive)
+        <button type="button" className="btn" onClick={() => go('newRun')}>
+          {active ? 'Start a new run on The Line (story)' : 'The Line: story mode'}
         </button>
         <button type="button" className="btn" onClick={() => go('saves')}>
           Saves & settings

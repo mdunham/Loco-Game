@@ -232,3 +232,44 @@ export function networkLength(net: Network): number {
   for (const e of net.edges.values()) t += e.length;
   return t;
 }
+
+export interface SwitchAhead {
+  node: string;
+  /** Metres from the given location to the switch. */
+  distance: number;
+  /** True when approaching from the trunk (the switch decides your route). */
+  facing: boolean;
+  /** For trailing moves: the leg you're on. */
+  fromLeg: 0 | 1 | null;
+}
+
+/** First switch ahead of `loc` within `maxDist`. */
+export function switchAhead(net: Network, loc: Loc, maxDist: number): SwitchAhead | null {
+  let { edge, s, dir } = loc;
+  let dist = 0;
+  for (let guard = 0; guard < 200; guard++) {
+    const e = net.edges.get(edge)!;
+    dist += dir === 1 ? e.length - s : s;
+    if (dist > maxDist) return null;
+    const end: 'a' | 'b' = dir === 1 ? 'b' : 'a';
+    const nodeId = end === 'a' ? e.def.a : e.def.b;
+    const arriveSide = end === 'a' ? e.def.aSide : e.def.bSide;
+    const swi = net.switches.get(nodeId);
+    if (swi) {
+      const facing = swi.side !== arriveSide;
+      return { node: nodeId, distance: dist, facing, fromLeg: facing ? null : (swi.legs.indexOf(edge) as 0 | 1) };
+    }
+    const exits = net.links.get(nodeId)![arriveSide === 'fwd' ? 'back' : 'fwd'];
+    if (exits.length === 0) return null;
+    const next = exits[0]!;
+    edge = next.edge;
+    if (next.end === 'a') {
+      s = 0;
+      dir = 1;
+    } else {
+      s = net.edges.get(edge)!.length;
+      dir = -1;
+    }
+  }
+  return null;
+}

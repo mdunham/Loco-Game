@@ -73,3 +73,13 @@ export const SANDBOX_LAYOUT: Layout = {
     { id: 'q3', a: 'Q2', aSide: 'fwd', b: 'Q3', bSide: 'back' },
   ],
 };
+
+/** Player-facing names for each switch's two diverging legs [normal, reverse], in layout edge order. */
+export const SWITCH_NAMES: Record<string, { name: string; legs: [string, string] }> = {
+  P1: { name: 'Ember Tank west', legs: ['Main line', 'Passing siding'] },
+  P2: { name: 'Ember Tank east', legs: ['Main line', 'Passing siding'] },
+  Y0: { name: 'Yard throat', legs: ['Main line', 'Yard'] },
+  YA: { name: 'Yard ladder 1', legs: ['Yard 1', 'Yards 2-3'] },
+  YB: { name: 'Yard ladder 2', legs: ['Yard 2', 'Yard 3'] },
+  Q0: { name: 'Quarry junction', legs: ['Main line', 'Quarry branch'] },
+};

@@ -1,0 +1,408 @@
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CROSSING_PATTERN, playHornPattern } from '../audio/horns';
+import { TrainSound } from '../audio/trainAudio';
+import { LOCOMOTIVES, LOCO_ORDER } from '../content/locomotives';
+import { VEHICLES, isLoco } from '../content/rollingStock';
+import { SWITCH_NAMES } from '../content/sandboxLayout';
+import { SANDBOX_NET as NET, initialSandbox } from '../content/sandboxSetup';
+import type { LocoId } from '../content/types';
+import type { CameraMode } from '../render/SandboxScene';
+import { MPS_TO_MPH } from '../sim/drive';
+import { flip, locPose, switchAhead, type SwitchAhead } from '../sim/sandbox/network';
+import {
+  placeVehicles, playerLoco, playerTrain, rearLoc, stepSandbox, swapLoco, switchLocked, throwSwitch, uncouple,
+  type Controls, type SandboxState,
+} from '../sim/sandbox/physics';
+import { SANDBOX_SLOT } from '../save/sandboxSchema';
+import { loadSlot, writeSlot } from '../save/storage';
+import { useGame } from '../state/store';
+import { HornButton } from './HornButton';
+import { Lever, type LeverStop } from './Lever';
+import { LoadingScreen } from './LoadingScreen';
+
+const SandboxScene = lazy(() => import('../render/SandboxScene').then((m) => ({ default: m.SandboxScene })));
+
+function loadWorld(store: Storage | ReturnType<typeof useGame.getState>['store']): { state: SandboxState; problem: string | null } {
+  const r = loadSlot(store, SANDBOX_SLOT);
+  if (r.status === 'ok') return { state: r.data, problem: null };
+  if (r.status === 'empty') return { state: initialSandbox('road'), problem: null };
+  return { state: initialSandbox('road'), problem: r.status === 'future' ? 'Your sandbox was saved by a newer version of Loco.' : 'Your saved sandbox could not be read.' };
+}
+
+interface Hud {
+  mph: number;
+  grade: number;
+  trainBrake: number;
+  indepBrake: number;
+  slipping: boolean;
+  ahead: SwitchAhead | null;
+  aheadLocked: boolean;
+  stopped: boolean;
+  consist: { id: number; kind: string }[];
+  loco: LocoId;
+  tick: number;
+  /** Snapshot of the world for rendering UI (the live state stays in a ref). */
+  state: SandboxState;
+}
+
+const THROTTLE_STOPS: LeverStop[] = [...[8, 7, 6, 5, 4, 3, 2, 1].map((n): LeverStop => ({ label: String(n), tone: 'power' })), { label: 'IDLE' }];
+const TB_VALUES = [0, 0.15, 0.3, 0.5, 0.75, 1];
+const TB_STOPS: LeverStop[] = [{ label: 'REL' }, { label: 'MIN' }, { label: '30' }, { label: '50' }, { label: '75' }, { label: 'FULL', tone: 'brake' }, { label: 'EMER', tone: 'danger' }];
+const IB_VALUES = [0, 0.25, 0.5, 0.75, 1];
+const IB_STOPS: LeverStop[] = [{ label: 'REL' }, { label: '25' }, { label: '50' }, { label: '75' }, { label: 'FULL', tone: 'brake' }];
+const REV_STOPS: LeverStop[] = [{ label: 'FWD' }, { label: 'N' }, { label: 'REV' }];
+const nearest = (vals: number[], v: number) => vals.reduce((best, x, i) => (Math.abs(x - v) < Math.abs(vals[best]! - v) ? i : best), 0);
+
+/** Axle positions behind the train's front, for rail-joint clicks. */
+function axleOffsets(kinds: string[]): number[] {
+  const out: number[] = [];
+  let off = 0;
+  for (const k of kinds) {
+    const len = VEHICLES[k as keyof typeof VEHICLES].length;
+    for (const truck of [1.9, len - 1.9]) out.push(off + truck - 0.9, off + truck + 0.9);
+    off += len + 0.6;
+  }
+  return out;
+}
+
+const CAMERAS: CameraMode[] = ['chase', 'cab', 'orbit'];
+const CAMERA_LABEL: Record<CameraMode, string> = { chase: 'Chase cam', cab: 'Cab view', orbit: 'Orbit (drag)' };
+
+export function Sandbox() {
+  const { go, store, profile } = useGame();
+  const reducedMotion = profile.settings.reducedMotion;
+  const initial = useMemo(() => loadWorld(store), [store]);
+  const simRef = useRef<SandboxState>(initial.state);
+  const speedRef = useRef(0);
+  const [controls, setControls] = useState<Controls>(() => ({ ...initial.state.controls, emergency: false, sand: false }));
+  const controlsRef = useRef(controls);
+  const [camera, setCamera] = useState<CameraMode>('chase');
+  const [showMap, setShowMap] = useState(true);
+  const [toast, setToast] = useState<string | null>(initial.problem);
+  const [hud, setHud] = useState<Hud | null>(null);
+  const [bell, setBell] = useState(false);
+  const saveBlocked = useRef(initial.problem !== null);
+  const sound = useRef<TrainSound | null>(null);
+  const soundLoco = playerLoco(hud?.state ?? initial.state);
+
+  // Running sounds follow the active engine.
+  useEffect(() => {
+    const snd = TrainSound.create(soundLoco);
+    sound.current = snd;
+    return () => {
+      snd?.dispose();
+      if (sound.current === snd) sound.current = null;
+    };
+  }, [soundLoco]);
+  useEffect(() => {
+    sound.current?.setBell(bell);
+  }, [bell, soundLoco]);
+
+  useEffect(() => {
+    controlsRef.current = controls;
+  }, [controls]);
+
+  const flash = useCallback((msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast((t) => (t === msg ? null : t)), 2500);
+  }, []);
+
+  const save = useCallback(() => {
+    if (saveBlocked.current) return;
+    try {
+      writeSlot(store, SANDBOX_SLOT, { ...simRef.current, controls: { ...controlsRef.current, emergency: false, sand: false } });
+    } catch {
+      /* storage full or blocked: keep driving */
+    }
+  }, [store]);
+
+  // Simulation loop.
+  useEffect(() => {
+    let raf = 0;
+    let last = performance.now();
+    let hudT = 0;
+    let saveT = 0;
+    let tick = 0;
+    let lastHeading: number | null = null;
+    let curvature = 0;
+    let axleKey = '';
+    let axles: number[] = [];
+    const frame = (now: number) => {
+      const dt = Math.min((now - last) / 1000, 0.1);
+      last = now;
+      const r = stepSandbox(NET, simRef.current, controlsRef.current, dt);
+      simRef.current = r.state;
+      const t = playerTrain(r.state);
+      speedRef.current = t.speed;
+      if (r.events.coupled) {
+        flash(r.events.coupled.hard ? `Hard coupling! ${r.events.coupled.cars} car(s) attached. Ease in slower.` : `Coupled ${r.events.coupled.cars} car(s).`);
+        sound.current?.clank(r.events.coupled.hard ? 1 : 0.65, Math.min(4, r.events.coupled.cars));
+      }
+      if (r.events.bufferHit) {
+        flash('Bump! End of track.');
+        sound.current?.clank(1, 2);
+      }
+      // Track curvature under the engine, for flange squeal.
+      const h = locPose(NET, t.front).heading;
+      const ds = Math.abs(t.speed) * dt;
+      if (lastHeading !== null && ds > 0.01) {
+        let dh = h - lastHeading;
+        dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+        curvature += (Math.abs(dh) / ds - curvature) * Math.min(1, dt * 4);
+      }
+      lastHeading = h;
+      const key = t.vehicles.map((v) => v.kind).join();
+      if (key !== axleKey) {
+        axleKey = key;
+        axles = axleOffsets(t.vehicles.map((v) => v.kind));
+      }
+      const c = controlsRef.current;
+      sound.current?.update({
+        loco: playerLoco(r.state), notch: c.reverser === 0 ? 0 : c.notch, speed: t.speed,
+        trainBrake: t.trainBrake, trainBrakeTarget: c.emergency ? 1 : c.trainBrake, indep: t.indepBrake,
+        emergency: c.emergency, slipping: r.events.slipping, curvature, axles,
+      }, dt);
+      hudT += dt;
+      saveT += dt;
+      if (hudT > 0.1) {
+        hudT = 0;
+        const forward = t.speed > 0.2 || (Math.abs(t.speed) <= 0.2 && controlsRef.current.reverser >= 0);
+        const lead = forward ? t.front : rearLoc(NET, r.state.switches, t);
+        const ahead = switchAhead(NET, lead, 400);
+        const pose = locPose(NET, forward ? t.front : flip(lead));
+        setHud({
+          mph: Math.abs(t.speed) * MPS_TO_MPH,
+          grade: pose.grade * 100,
+          trainBrake: t.trainBrake,
+          indepBrake: t.indepBrake,
+          slipping: r.events.slipping,
+          ahead,
+          aheadLocked: ahead ? switchLocked(NET, r.state, ahead.node) : false,
+          stopped: Math.abs(t.speed) < 0.05,
+          consist: t.vehicles.map((v) => ({ id: v.id, kind: v.kind })),
+          loco: playerLoco(r.state),
+          tick: tick++,
+          state: r.state,
+        });
+      }
+      if (saveT > 3) {
+        saveT = 0;
+        save();
+      }
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    const onHide = () => {
+      if (document.hidden) save();
+    };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', save);
+    return () => {
+      cancelAnimationFrame(raf);
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', save);
+      save();
+    };
+  }, [flash, save]);
+
+  const set = useCallback((patch: Partial<Controls>) => setControls((c) => ({ ...c, ...patch })), []);
+
+  const doThrow = useCallback((node: string) => {
+    const before = simRef.current;
+    const after = throwSwitch(NET, before, node);
+    if (after === before) {
+      flash('That switch is under a train and is locked.');
+      return;
+    }
+    simRef.current = after;
+    const names = SWITCH_NAMES[node];
+    flash(`${names?.name ?? node}: set for ${names?.legs[after.switches[node] ?? 0] ?? 'the other leg'}.`);
+  }, [flash]);
+
+  // Keyboard controls.
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement && e.target.type !== 'range') return;
+      const c = controlsRef.current;
+      switch (e.code) {
+        case 'KeyW': case 'ArrowUp': set({ notch: Math.min(8, c.notch + 1) }); break;
+        case 'KeyS': case 'ArrowDown': set({ notch: Math.max(0, c.notch - 1) }); break;
+        case 'KeyD': set({ reverser: Math.min(1, c.reverser + 1) as Controls['reverser'] }); break;
+        case 'KeyA': set({ reverser: Math.max(-1, c.reverser - 1) as Controls['reverser'] }); break;
+        case 'BracketRight': set({ trainBrake: TB_VALUES[Math.min(TB_VALUES.length - 1, nearest(TB_VALUES, c.trainBrake) + 1)]! }); break;
+        case 'BracketLeft': set({ trainBrake: TB_VALUES[Math.max(0, nearest(TB_VALUES, c.trainBrake) - 1)]! }); break;
+        case 'Quote': set({ indep: IB_VALUES[Math.min(IB_VALUES.length - 1, nearest(IB_VALUES, c.indep) + 1)]! }); break;
+        case 'Semicolon': set({ indep: IB_VALUES[Math.max(0, nearest(IB_VALUES, c.indep) - 1)]! }); break;
+        case 'KeyB': setBell((b) => !b); break;
+        case 'KeyE':
+          if (!c.emergency) set({ emergency: true, notch: 0 });
+          else if (Math.abs(speedRef.current) < 0.05) set({ emergency: false });
+          else flash('Emergency! It holds until the train stops.');
+          break;
+        case 'KeyX': if (!e.repeat) set({ sand: true }); break;
+        case 'KeyC': setCamera((m) => CAMERAS[(CAMERAS.indexOf(m) + 1) % CAMERAS.length]!); break;
+        case 'KeyM': setShowMap((v) => !v); break;
+        default: return;
+      }
+      e.preventDefault();
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code === 'KeyX') set({ sand: false });
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+    };
+  }, [set, flash]);
+
+  const loco = hud?.loco ?? playerLoco(initial.state);
+  const horn = LOCOMOTIVES[loco].horn;
+  const ahead = hud?.ahead ?? null;
+  const swName = ahead ? SWITCH_NAMES[ahead.node] : null;
+  const swState = ahead && hud ? (hud.state.switches[ahead.node] ?? 0) : 0;
+
+  return (
+    <div className="screen sandbox">
+      <div className="viewport">
+        <Suspense fallback={<LoadingScreen />}>
+          <SandboxScene net={NET} simRef={simRef} speedRef={speedRef} locoKind={loco} slipping={hud?.slipping ?? false} camera={camera} reducedMotion={reducedMotion} />
+        </Suspense>
+        <div className="overlay top">
+          <button type="button" className="btn small" onClick={() => { save(); go('title'); }}>☰</button>
+          <div className="gauges">
+            <span className="big">{Math.round(hud?.mph ?? 0)}</span> mph
+            <span className="muted small"> · {hud ? `${hud.grade >= 0 ? '+' : ''}${hud.grade.toFixed(1)}%` : ''}</span>
+            {hud?.slipping && <span className="warn small"> · WHEELSLIP</span>}
+            <div className="bars">
+              <span title="Train brake">TB<i style={{ width: `${(hud?.trainBrake ?? 0) * 100}%` }} /></span>
+              <span title="Engine brake">EB<i style={{ width: `${(hud?.indepBrake ?? 0) * 100}%` }} /></span>
+            </div>
+          </div>
+          <button type="button" className="btn small" onClick={() => setCamera((m) => CAMERAS[(CAMERAS.indexOf(m) + 1) % CAMERAS.length]!)}>🎥 {CAMERA_LABEL[camera]}</button>
+          <button type="button" className="btn small" aria-pressed={showMap} onClick={() => setShowMap((v) => !v)}>🗺</button>
+        </div>
+        {ahead && swName && (
+          <div className="overlay switch-ahead">
+            <button type="button" className="btn small" disabled={hud?.aheadLocked || !ahead.facing} onClick={() => doThrow(ahead.node)}>
+              {ahead.facing
+                ? <>Switch in {Math.round(ahead.distance)} m: <strong>{swName.legs[swState]}</strong> {hud?.aheadLocked ? '🔒' : '⇄'}</>
+                : <>Trailing switch in {Math.round(ahead.distance)} m ({swName.legs[ahead.fromLeg ?? 0]})</>}
+            </button>
+          </div>
+        )}
+        {showMap && hud && <Minimap state={hud.state} onThrow={doThrow} />}
+        {toast && <div className="overlay toast" role="status">{toast}</div>}
+        <div className="overlay horn-dock">
+          <HornButton horn={horn} />
+          <button type="button" className="btn small" onClick={() => playHornPattern(horn, CROSSING_PATTERN)} title="Grade-crossing signal: long, long, short, long">Crossing ▬▬▪▬</button>
+        </div>
+      </div>
+
+      <div className="cab-controls">
+        <Lever name="Reverser" color="black" stops={REV_STOPS} index={1 - controls.reverser}
+          readout={controls.reverser === 1 ? 'FWD' : controls.reverser === -1 ? 'REV' : 'N'}
+          onSelect={(i) => {
+            const r = (1 - i) as Controls['reverser'];
+            const v = speedRef.current;
+            if (r !== 0 && Math.abs(v) > 0.05 && Math.sign(v) !== r) {
+              flash('Stop the train before reversing.');
+              return false;
+            }
+            set({ reverser: r });
+          }} />
+        <Lever name="Throttle" color="brass" stops={THROTTLE_STOPS} index={8 - controls.notch}
+          readout={controls.notch === 0 ? 'IDLE' : `N${controls.notch}`}
+          onSelect={(i) => set({ notch: 8 - i })} />
+        <Lever name="Train brake" color="red" stops={TB_STOPS} index={controls.emergency ? 6 : nearest(TB_VALUES, controls.trainBrake)}
+          readout={controls.emergency ? 'EMERG' : controls.trainBrake === 0 ? 'REL' : `${Math.round(controls.trainBrake * 100)}%`}
+          onSelect={(i) => {
+            if (i === 6) {
+              set({ emergency: true, notch: 0 });
+              return;
+            }
+            if (controls.emergency && !hud?.stopped) {
+              flash('Emergency! It holds until the train stops.');
+              return false;
+            }
+            set({ trainBrake: TB_VALUES[i]!, emergency: false });
+          }} />
+        <Lever name="Engine brake" color="steel" stops={IB_STOPS} index={nearest(IB_VALUES, controls.indep)}
+          readout={controls.indep === 0 ? 'REL' : `${Math.round(controls.indep * 100)}%`}
+          onSelect={(i) => set({ indep: IB_VALUES[i]! })} />
+        <div className="cab-buttons">
+          <button type="button" className={`btn ${controls.sand ? 'active' : ''}`}
+            onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); set({ sand: true }); }}
+            onPointerUp={() => set({ sand: false })} onPointerCancel={() => set({ sand: false })} onLostPointerCapture={() => set({ sand: false })}>
+            Sand
+          </button>
+          <button type="button" className={`btn ${bell ? 'active' : ''}`} aria-pressed={bell} onClick={() => setBell((b) => !b)}>🔔 Bell</button>
+        </div>
+      </div>
+
+      {hud && (
+        <div className="consist" aria-label="Your train">
+          {hud.consist.map((v, i) => (
+            <span key={v.id} className="consist-item">
+              {i > 0 && (
+                <button type="button" className="cut" disabled={!hud.stopped} title={hud.stopped ? 'Uncouple here' : 'Stop to uncouple'}
+                  onClick={() => {
+                    simRef.current = uncouple(NET, simRef.current, simRef.current.playerTrain, i - 1);
+                    flash('Uncoupled. The cars are on their handbrakes.');
+                  }}>✂</button>
+              )}
+              <span className={`chip ${isLoco(v.kind as never) ? 'loco' : ''}`}>{VEHICLES[v.kind as keyof typeof VEHICLES].name}</span>
+            </span>
+          ))}
+          {/* Always rendered so the controls don't jump when the train starts moving. */}
+          <span className="swap" title={hud.stopped ? undefined : 'Stop to change engines'}>
+            <span className="muted small">Engine:</span>
+            {LOCO_ORDER.map((id) => (
+              <button key={id} type="button" className={`tab ${loco === id ? 'on' : ''}`} disabled={!hud.stopped && loco !== id}
+                onClick={() => { if (hud.stopped) simRef.current = swapLoco(simRef.current, id); }}>
+                {LOCOMOTIVES[id].name}
+              </button>
+            ))}
+          </span>
+          <button type="button" className="btn small" onClick={() => {
+            if (!window.confirm('Reset the sandbox? Your train and all cars go back to their starting places.')) return;
+            simRef.current = initialSandbox(loco);
+            saveBlocked.current = false;
+            save();
+            flash('Sandbox reset.');
+          }}>Reset world</button>
+        </div>
+      )}
+      <p className="hint muted">Tap ⇄ to throw the switch ahead, or tap a switch on the map. Back slowly into cars to couple them; tap ✂ to uncouple. Drag the levers: throttle up for power, brake handles down to apply. Keys: W/S throttle, A/D reverser, [ ] train brake, ; ' engine brake, Space horn, B bell, X sand, E emergency, C camera.</p>
+    </div>
+  );
+}
+
+function Minimap({ state, onThrow }: { state: SandboxState; onThrow: (node: string) => void }) {
+  const paths = useMemo(() => {
+    const out: string[] = [];
+    for (const e of NET.edges.values()) out.push(e.pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.z.toFixed(1)}`).join(''));
+    return out;
+  }, []);
+  const vehicles = useMemo(
+    () => state.trains.flatMap((t) => placeVehicles(NET, state.switches, t).map((p) => ({ x: p.x, z: p.z, player: t.id === state.playerTrain, loco: isLoco(p.vehicle.kind) }))),
+    [state],
+  );
+  return (
+    <svg className="overlay minimap" viewBox="-460 -470 920 760" role="img" aria-label="Track map">
+      {paths.map((d, i) => <path key={i} d={d} />)}
+      {[...NET.switches.keys()].map((id) => {
+        const n = NET.nodes.get(id)!;
+        const st = state.switches[id] ?? 0;
+        return (
+          <g key={id} className="sw" onClick={() => onThrow(id)}>
+            <circle cx={n.x} cy={n.z} r={16} className={st ? 'rev' : 'norm'} />
+            <title>{SWITCH_NAMES[id]?.name}: {SWITCH_NAMES[id]?.legs[st]}</title>
+          </g>
+        );
+      })}
+      {vehicles.map((v, i) => <circle key={i} cx={v.x} cy={v.z} r={v.loco ? 11 : 7} className={v.player ? 'me' : 'car'} />)}
+    </svg>
+  );
+}

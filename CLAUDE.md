@@ -7,7 +7,7 @@ Single-player, phone-first railroad adventure. The Line is the campaign; The Yar
 - No backend of any kind: no Supabase, Firebase, accounts, analytics, ads, cloud saves or credentials. All data stays in localStorage.
 - Never silently replace corrupt or future-version saves. Bump schema versions with an explicit migration plus a test.
 - The simulation (`src/sim`) is pure and deterministic, with randomness only from `run.rng`. React (`src/ui`, `src/state`) and Three (`src/render`) never own game rules.
-- Don't overwrite or publish the owner's portraits or key art (`design/portraits/` on their PC).
+- Don't overwrite or publish the owner's portraits or key art (`design/portraits/` on their PC). Exception: the owner asked for `design/key-art/` to be the loading screen (served from `public/art/`).
 - Only the active locomotive is mounted. Use procedural fallbacks and document them in docs/ASSET_MANIFEST.md.
 - Ask before pushing to any branch other than the dev branch, deploying anywhere other than loco.consult-matt.com, or touching DNS or hosting beyond the `loco` subdomain.
 
