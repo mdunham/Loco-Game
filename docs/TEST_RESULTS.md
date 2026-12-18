@@ -83,3 +83,21 @@ Typecheck and lint clean; 223/223 tests pass (9 files, includes 23 sandbox tests
 | Page errors / console errors | None |
 | Sound quality by ear | NOT TESTED (headless; code paths run without errors) |
 | Real phone | NOT TESTED |
+
+## 2026-12-18 (session 2c): redeploy of 2220e48 (train-sim sandbox, cab levers, sounds, key-art loading screen)
+
+Typecheck, lint, 223/223 tests (9 files) and build pass. Deployed the same way (deploy job succeeded 14:55:13Z); served `index.html` matches `dist/index.html`, `/art/key-art-960.webp` serves as image/webp, and the archive is no longer served. Live check in headless Chromium (Pixel 7 emulation and 1280×800), all observed:
+
+| Check | Result |
+|---|---|
+| Key-art loading screen shows before the app ("Raising steam…") | Pass |
+| Service worker active | Pass |
+| Title → "Drive: Sandbox railroad" → 3D scene, minimap and 4 cab levers render | Pass |
+| Levers by keyboard: Reverser FWD, Throttle N8, Train brake REL, Engine brake REL (readouts match) | Pass |
+| Road engine accelerates 1 → 36 mph in 12 s at N8 | Pass |
+| Throttle IDLE + train brake EMERG → stops to 0 mph in 15 s | Pass |
+| Minimap toggle, camera cycle, Bell toggle (aria-pressed true) | Pass |
+| Leaving saves `loco-sandbox-v1` plus `.backup`; reload returns to title | Pass |
+| Offline reload, then open the sandbox: 3D scene loads from cache | Pass |
+| Console errors, page errors, HTTP 4xx/5xx | None |
+| Sounds (horn, bell, engine, brakes) | NOT TESTED by ear (headless) |
