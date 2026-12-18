@@ -101,3 +101,16 @@ Typecheck, lint, 223/223 tests (9 files) and build pass. Deployed the same way (
 | Offline reload, then open the sandbox: 3D scene loads from cache | Pass |
 | Console errors, page errors, HTTP 4xx/5xx | None |
 | Sounds (horn, bell, engine, brakes) | NOT TESTED by ear (headless) |
+
+## 2026-12-18 (session 4): recorded CC0 sounds, all observed in this session
+
+| Check | Result |
+|---|---|
+| `npm run typecheck` | Pass |
+| `npm run lint` | Pass (0 problems) |
+| `npm test` | Pass: 10 files, 227 tests (adds `audioSamples.test.ts`: every manifest file ships and is under 80 KB, 600 KB total cap, loop/release points sane, each engine has its own recorded horn, quiet fallback without Web Audio) |
+| `npm run build` | Pass; 14 MP3s in `dist/audio`, precached by the service worker |
+| Loop seams (offline, decoded MP3 with 0/529/1105/2257-sample decoder offsets) | Every wrap step within the clip's normal 99.9th-percentile sample step: no clicks |
+| Headless Chromium via `vite preview`: all 14 files fetched (HTTP 200) and decoded after the first tap | Pass; Chromium decodes them gaplessly (no added lead-in) |
+| Headless Chromium in The Yard (instrumented `AudioBufferSourceNode.start`): Road horn loop, engine idle and run loops, flange and brake loops, bell (17 strikes), rail clacks, brake release, soft coupling; Kettle whistle loop + release, chuffs; Bullet horn loop + release | Pass, recorded buffers used; no console or page errors |
+| How it sounds by ear | NOT TESTED (no audio output in this environment) |

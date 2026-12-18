@@ -1,7 +1,7 @@
 /**
  * The one shared Web Audio graph: master volume -> limiter -> speakers, plus
  * an outdoor "echo" send (a distant slap-back off the hills) for horns,
- * bells and clanks. Everything is synthesized; no sample files are loaded.
+ * bells and clanks. Recorded sounds (samples.ts) and synthesized ones share it.
  */
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;

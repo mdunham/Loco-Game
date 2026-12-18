@@ -1,5 +1,10 @@
 /**
- * Running sounds for the player's train, all synthesized:
+ * Running sounds for the player's train. Recorded CC0 sounds (samples.ts) are
+ * used where they have loaded: the Road's prime mover (idle and running loops,
+ * pitched with the throttle), Kettle's exhaust chuff, rail-joint clacks,
+ * flange and brake squeal, brake release, coupler clanks and the bell. Each
+ * one falls back to the synthesized version below until its file has decoded,
+ * or for good if it fails to load. The synthesized set:
  * - Road (diesel-electric): prime mover that spools between notches, exhaust,
  *   turbo whine and traction-motor hum.
  * - Kettle (steam): exhaust chuffs locked to wheel rotation (four per driver
@@ -11,6 +16,7 @@
  */
 import type { LocoId } from '../content/types';
 import { bus, cached, noise, playBuffer, type Bus } from './context';
+import { loopSource, preloadSamples, sample } from './samples';
 
 export interface TrainSoundInput {
   loco: LocoId;
@@ -130,6 +136,12 @@ export class TrainSound {
   private wasMoving = false;
   private bellTimer: ReturnType<typeof setInterval> | null = null;
   private disposed = false;
+  // Recorded layers, built once their files have decoded.
+  private recEngine?: { idle: AudioBufferSourceNode; run: AudioBufferSourceNode; idleGain: GainNode; runGain: GainNode };
+  private recFlange?: Loop & { node: AudioBufferSourceNode };
+  private recBrake?: Loop & { node: AudioBufferSourceNode };
+  private recDone = false;
+  private lastReleaseAt = -10;
 
   constructor(b: Bus, loco: LocoId) {
     this.b = b;
@@ -139,7 +151,53 @@ export class TrainSound {
 
   static create(loco: LocoId): TrainSound | null {
     const b = bus();
-    return b ? new TrainSound(b, loco) : null;
+    if (!b) return null;
+    void preloadSamples();
+    return new TrainSound(b, loco);
+  }
+
+  /** Swaps in recorded loops as their files finish decoding. Cheap once all are built. */
+  private adoptRecordings() {
+    const { ac, out } = this.b;
+    if (this.loco === 'road' && !this.recEngine) {
+      const idleBuf = sample('engine-idle');
+      const runBuf = sample('engine-run');
+      if (idleBuf && runBuf) {
+        const idle = loopSource(ac, idleBuf, 'engine-idle');
+        const run = loopSource(ac, runBuf, 'engine-run');
+        const idleGain = this.gainNode(0);
+        const runGain = this.gainNode(0);
+        idle.connect(idleGain).connect(out);
+        run.connect(runGain).connect(out);
+        this.loops.push(idle, run);
+        this.recEngine = { idle, run, idleGain, runGain };
+        // The synthesized prime mover steps aside; its exhaust roar and turbo stay as a load layer.
+        if (this.engineGain) this.engineGain.gain.setTargetAtTime(0, ac.currentTime, 0.2);
+      }
+    }
+    if (!this.recFlange) {
+      const buf = sample('flange');
+      if (buf) {
+        const node = loopSource(ac, buf, 'flange');
+        const gain = this.gainNode(0);
+        node.connect(gain).connect(out);
+        this.loops.push(node);
+        this.recFlange = { src: node, node, gain };
+        if (this.squeal) this.squeal.gain.gain.setTargetAtTime(0, ac.currentTime, 0.1);
+      }
+    }
+    if (!this.recBrake) {
+      const buf = sample('brake-squeal');
+      if (buf) {
+        const node = loopSource(ac, buf, 'brake-squeal');
+        const gain = this.gainNode(0);
+        node.connect(gain).connect(out);
+        this.loops.push(node);
+        this.recBrake = { src: node, node, gain };
+        if (this.brakeSqueal) this.brakeSqueal.gain.gain.setTargetAtTime(0, ac.currentTime, 0.1);
+      }
+    }
+    this.recDone = (this.loco !== 'road' || !!this.recEngine) && !!this.recFlange && !!this.recBrake;
   }
 
   private gainNode(v = 0): GainNode {
@@ -276,6 +334,16 @@ export class TrainSound {
 
   private chuff(when: number, strength: number, speed: number, accent: number) {
     const { ac } = this.b;
+    const rec = sample('chuff');
+    if (rec) {
+      // Recorded exhaust beat: brighter and a touch quicker as speed rises.
+      const lp = ac.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 1400 + Math.min(speed, 25) * 90 + Math.random() * 300;
+      const rate = 0.92 + Math.min(speed, 25) * 0.012 + Math.random() * 0.08;
+      playBuffer(this.b, rec, { gain: strength * accent * 1.15, rate, when, filter: lp });
+      return;
+    }
     const f = this.filter('bandpass', 380 + Math.random() * 160 + speed * 6, 0.9);
     const rate = 0.85 + Math.min(speed, 25) * 0.025 + Math.random() * 0.06;
     playBuffer(this.b, chuffBuffer(ac), { gain: strength * accent, rate, when, filter: f });
@@ -286,6 +354,7 @@ export class TrainSound {
     const { ac } = this.b;
     const now = ac.currentTime;
     const v = Math.abs(p.speed);
+    if (!this.recDone) this.adoptRecordings();
     const set = (param: AudioParam, value: number, tc = 0.08) => param.setTargetAtTime(value, now, tc);
 
     // Rolling rumble.
@@ -299,13 +368,16 @@ export class TrainSound {
     const axles = p.axles.slice(0, 24);
     if (this.lastAxleJoint.length !== axles.length) this.lastAxleJoint = axles.map((o) => Math.floor((this.travelled - o) / JOINT));
     if (v > 0.3) {
-      const click = clickBuffer(ac);
+      const synthClick = clickBuffer(ac);
+      const clacks = [sample('clack-1'), sample('clack-2')].filter((c): c is AudioBuffer => c !== null);
       axles.forEach((o, i) => {
         const j = Math.floor((this.travelled - o) / JOINT);
         if (j !== this.lastAxleJoint[i]) {
           this.lastAxleJoint[i] = j;
           const gain = Math.min(0.55, 0.08 + v * 0.02) / (1 + o / 18);
-          playBuffer(this.b, click, { gain, rate: 0.9 + Math.random() * 0.2 + Math.min(v, 30) * 0.004, when: now + Math.random() * 0.01 });
+          const rec = clacks.length ? clacks[Math.floor(Math.random() * clacks.length)]! : null;
+          const rate = (rec ? 0.85 : 0.9) + Math.random() * 0.2 + Math.min(v, 30) * 0.004;
+          playBuffer(this.b, rec ?? synthClick, { gain: rec ? gain * 0.9 : gain, rate, when: now + Math.random() * 0.01 });
         }
       });
     } else {
@@ -313,7 +385,13 @@ export class TrainSound {
     }
 
     // Flange squeal on tight curves.
-    if (this.squeal) {
+    if (this.recFlange) {
+      const amt = Math.max(0, p.curvature - 1 / 220) * 220;
+      const flutter = 0.7 + 0.3 * Math.sin(now * 3.1) * Math.sin(now * 1.3);
+      const g = v > 1.5 ? Math.min(0.32, amt * 0.22) * Math.min(1, v / 6) * flutter : 0;
+      set(this.recFlange.gain.gain, g, 0.2);
+      set(this.recFlange.node.playbackRate, 0.94 + Math.min(v, 20) * 0.005, 0.3);
+    } else if (this.squeal) {
       const amt = Math.max(0, p.curvature - 1 / 220) * 220;
       const flutter = 0.6 + 0.4 * Math.sin(now * 7.3) * Math.sin(now * 2.1);
       const g = v > 1.5 ? Math.min(0.05, amt * 0.035) * Math.min(1, v / 6) * flutter : 0;
@@ -324,7 +402,11 @@ export class TrainSound {
 
     // Brakes.
     const brake = Math.max(p.trainBrake, p.indep * 0.7);
-    if (this.brakeSqueal) {
+    if (this.recBrake) {
+      const g = v > 0.2 && v < 7 && brake > 0.2 ? (brake - 0.2) * (1 - v / 7) * 0.5 : 0;
+      set(this.recBrake.gain.gain, g, 0.12);
+      set(this.recBrake.node.playbackRate, 0.9 + v * 0.03, 0.2);
+    } else if (this.brakeSqueal) {
       const g = v > 0.2 && v < 7 && brake > 0.2 ? (brake - 0.2) * (1 - v / 7) * 0.09 : 0;
       set(this.brakeSqueal.gain.gain, g, 0.1);
       set(this.brakeSqueal.osc.frequency, 1500 + v * 40 + Math.sin(now * 5) * 30);
@@ -336,7 +418,7 @@ export class TrainSound {
       set(this.airHiss.bp.frequency, p.emergency ? 900 : 2400);
     }
     // Releasing: a short "pssh". Independent brake moves: a smaller one.
-    if (this.lastTB - p.trainBrakeTarget > 0.05) this.puff(0.08, 3200);
+    if (this.lastTB - p.trainBrakeTarget > 0.05) this.brakeRelease(this.lastTB - p.trainBrakeTarget);
     if (Math.abs(p.indep - this.lastIndep) > 0.2) this.puff(0.05, 4000);
     this.lastTB = p.trainBrakeTarget;
     this.lastIndep = p.indep;
@@ -358,9 +440,21 @@ export class TrainSound {
       set(this.sub.frequency, fireHz / 2, 0.05);
       set(this.lope.frequency, fireHz / 16, 0.05);
       set(this.engineLp.frequency, 220 + fireHz * 1.2 + this.load * 500, 0.1);
-      set(this.engineGain.gain, 0.12 + this.load * 0.14, 0.15);
+      if (this.recEngine) {
+        // Recorded EMD prime mover: the idle loop pitches up through the low notches and
+        // hands over to the running loop (recorded about 25% faster) from notch 2-5.
+        const pitch = 1 + ((this.rpm - 0.35) / 0.65) * 0.85;
+        const w = Math.max(0, Math.min(1, (this.rpm - 0.45) / 0.28));
+        const level = 0.42 + this.load * 0.3;
+        set(this.recEngine.idle.playbackRate, pitch, 0.08);
+        set(this.recEngine.run.playbackRate, pitch / 1.25, 0.08);
+        set(this.recEngine.idleGain.gain, level * Math.cos((w * Math.PI) / 2), 0.15);
+        set(this.recEngine.runGain.gain, level * Math.sin((w * Math.PI) / 2) * 1.1, 0.15);
+      } else {
+        set(this.engineGain.gain, 0.12 + this.load * 0.14, 0.15);
+      }
       if (this.exhaust) {
-        set(this.exhaust.gain.gain, 0.03 + this.load * 0.16, 0.2);
+        set(this.exhaust.gain.gain, (this.recEngine ? 0.5 : 1) * (0.03 + this.load * 0.16), 0.2);
         set(this.exhaust.bp.frequency, 180 + this.rpm * 260, 0.2);
       }
       if (this.turbo) {
@@ -422,6 +516,32 @@ export class TrainSound {
     playBuffer(this.b, chuffBuffer(ac), { gain: gain * 3, rate: 0.6, filter: f });
   }
 
+  /** Brake-pipe release: the recorded "pssh", sized to how far the handle came off. */
+  private brakeRelease(amount: number) {
+    const rec = sample('air-release');
+    if (!rec) {
+      this.puff(0.08, 3200);
+      return;
+    }
+    const { ac } = this.b;
+    const t = ac.currentTime;
+    if (t - this.lastReleaseAt < 0.6) return;
+    this.lastReleaseAt = t;
+    const src = ac.createBufferSource();
+    src.buffer = rec;
+    src.playbackRate.value = 1 + Math.random() * 0.08;
+    const g = ac.createGain();
+    const len = 0.5 + Math.min(1, amount * 2) * 2.2;
+    const peak = 0.16 + Math.min(1, amount) * 0.22;
+    g.gain.setValueAtTime(peak, t);
+    g.gain.setValueAtTime(peak, t + len * 0.4);
+    g.gain.linearRampToValueAtTime(0, t + len);
+    src.connect(g).connect(this.b.out);
+    src.start(t);
+    src.stop(t + len + 0.05);
+    src.onended = () => g.disconnect();
+  }
+
   private thump(gain: number) {
     playBuffer(this.b, clickBuffer(this.b.ac), { gain, rate: 0.6 });
   }
@@ -429,8 +549,18 @@ export class TrainSound {
   /** Coupler or slack clank. */
   clank(strength: number, cascade = 0) {
     const { ac } = this.b;
-    const buf = clankBuffer(ac);
     const now = ac.currentTime;
+    const hard = sample('couple-hard');
+    const soft = sample('couple-soft');
+    if (hard && soft) {
+      // Recorded knuckle couplers: the hit, then slack running in down the train.
+      playBuffer(this.b, strength >= 0.9 ? hard : soft, { gain: 0.75 * strength, rate: 0.95 + Math.random() * 0.1, echo: 0.2 });
+      for (let i = 1; i <= cascade; i++) {
+        playBuffer(this.b, soft, { gain: (0.5 * strength) / (1 + i * 0.6), rate: 0.85 + Math.random() * 0.25, when: now + i * 0.18 + Math.random() * 0.04 });
+      }
+      return;
+    }
+    const buf = clankBuffer(ac);
     playBuffer(this.b, buf, { gain: 0.35 * strength, rate: 0.95 + Math.random() * 0.1, echo: 0.25 });
     for (let i = 1; i <= cascade; i++) {
       playBuffer(this.b, buf, { gain: (0.28 * strength) / (1 + i * 0.6), rate: 0.85 + Math.random() * 0.2, when: now + i * 0.16 + Math.random() * 0.03 });
@@ -439,7 +569,10 @@ export class TrainSound {
 
   setBell(on: boolean) {
     if (on && !this.bellTimer) {
-      const ring = () => playBuffer(this.b, bellBuffer(this.b.ac), { gain: 0.32, echo: 0.3, rate: 1 + Math.random() * 0.004 });
+      const ring = () => {
+        const rec = sample('bell');
+        playBuffer(this.b, rec ?? bellBuffer(this.b.ac), { gain: rec ? 0.5 : 0.32, echo: 0.3, rate: 1 + Math.random() * 0.004 });
+      };
       ring();
       this.bellTimer = setInterval(ring, 640);
     } else if (!on && this.bellTimer) {

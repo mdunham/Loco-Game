@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { setMasterVolume } from '../audio/horns';
+import { preloadSamples } from '../audio/samples';
 import { useGame } from '../state/store';
 import { Line } from './Line';
 import { NewRun } from './NewRun';
@@ -14,6 +15,17 @@ export function App() {
   const go = useGame((s) => s.go);
   const volume = useGame((s) => s.profile.settings.volume);
   useEffect(() => setMasterVolume(volume), [volume]);
+  // Start fetching the recorded sounds on the first tap, so they're ready by the time
+  // a horn is pressed (browsers only allow audio after a gesture anyway).
+  useEffect(() => {
+    const warm = () => void preloadSamples();
+    window.addEventListener('pointerdown', warm, { once: true });
+    window.addEventListener('keydown', warm, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', warm);
+      window.removeEventListener('keydown', warm);
+    };
+  }, []);
 
   return (
     <>

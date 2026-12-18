@@ -17,3 +17,9 @@
 - Online CC0 sound download was blocked by the session's network policy, so everything is synthesized (D-19).
 - Owner's key art became the loading screen (D-20).
 - Fixed from screenshot review: cab camera inside the body (now on the engineer's side, ahead of the windows), orbit camera starting far away, oversized minimap, hint text on phones, controls jumping when the engine-swap row hid while moving, and lever end detents that were hard to grab.
+
+## 2026-12-18, session 4: recorded sounds
+
+- The owner opened the cloud environment to freesound/Wikimedia/OpenGameArt. Searched freesound (CC0 filter), downloaded 30 candidates and picked 14 clips by spectrum and level analysis (credits in ASSET_MANIFEST, D-21). Skipped uploads that were synthesized or ripped from YouTube.
+- `tools/audio/build_samples.py` cuts, filters and normalises them and builds click-free sustain loops (loop end crossfades into the audio before the loop start, so a decoder's MP3 offset can't cause a click). It also writes `src/audio/sampleManifest.ts`.
+- `src/audio/samples.ts` loads them on the first tap; horns, the Road's engine, chuffs, clacks, squeals, brake release, clanks and the bell use them once decoded and fall back to synthesis otherwise.

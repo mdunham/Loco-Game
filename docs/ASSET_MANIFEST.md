@@ -5,13 +5,35 @@
 | Kettle, Road, Bullet models | Procedural (`src/render/trainRig.ts`) | In use | n/a (no Kenney archive supplied) |
 | Kenney train/nature kits | Not supplied | Missing | Procedural geometry |
 | Yard and Line scenery (track, ties, trees, rocks, buildings, mesas, trestle, river) | Procedural (`src/render/*World.ts`, `geom.ts`) | In use | n/a |
-| Horns (3) | Synthesized, Web Audio (`src/audio/horns.ts`) | In use | Silent if Web Audio is unavailable |
-| Train sounds (engine, chuffs, wheels, brakes, squeal, clanks, bell, lever clicks) | Synthesized, Web Audio (`src/audio/trainAudio.ts`) | In use | Silent if Web Audio is unavailable |
-| Recorded CC0 train sounds | Not downloaded: the build session's network blocked freesound/Wikimedia/OpenGameArt | Missing | The synthesized set above |
+| Recorded train sounds (14 clips, `public/audio/*.mp3`, 365 KB) | CC0 recordings from freesound.org, credits below; cut and encoded by `tools/audio/build_samples.py` | In use | The synthesized versions below, per clip, until it has decoded or if it fails to load |
+| Horns (3) | Synthesized, Web Audio (`src/audio/horns.ts`) | Fallback | Silent if Web Audio is unavailable |
+| Train sounds (engine, chuffs, wheels, brakes, squeal, clanks, bell, lever clicks) | Synthesized, Web Audio (`src/audio/trainAudio.ts`) | Fallback, and still used for the turbo, exhaust roar, traction motors, inverter, rolling rumble, air pump and lever clicks | Silent if Web Audio is unavailable |
 | Freight cars (boxcar, hopper, tank, flat, caboose) | Procedural (`src/render/sandboxWorld.ts`) | In use | n/a |
 | Key art: engineers and baby at sunset (loading screen) | Owner-supplied 2026-12-18; original `design/key-art/loco-key-art-original.jpg`, WebP copies `public/art/key-art-{960,1600}.webp`, blur `key-art-blur.jpg` | In use, at the owner's request | Brown background |
 | Portraits: patrick-engineer, matthew-mechanic, emmy-lookout, party-platform | Owner-supplied; on the owner's PC only (`design/portraits/`) | Not in repo | Initial-letter badges (`src/ui/Portrait.tsx`) |
 | Prairie key art (from the original brief) | Owner-supplied; owner's PC only | Not in repo | CSS gradient on the title screen |
 | App icon (svg, 192, 512) | Original, drawn for this project (`public/icon.svg`) | In use | n/a |
 
-Licensing: all shipped assets are original procedural code or owner-supplied. The owner's portraits and key art must stay within this project and not be published elsewhere.
+## Recorded sounds (all CC0 1.0, public domain dedication)
+
+Downloaded 2026-12-18 as freesound's high-quality MP3 previews, then trimmed, filtered, loop-crossfaded, normalised and re-encoded as mono MP3 (64 kbps, 80 kbps for horns and bell). CC0 needs no attribution; the credits are kept here anyway. Licence checked on each sound's page (link to creativecommons.org/publicdomain/zero/1.0/).
+
+| File | Used for | Source (freesound id, author, title) | Cut |
+|---|---|---|---|
+| `engine-idle.mp3` | Road prime mover, idle to notch 3 (pitched with rpm) | [545406](https://freesound.org/people/herkamur/sounds/545406/), herkamur, "CP 3126-CP 4429" (Canadian Pacific GP38-2s idling, bell, accelerating) | 4.6–9.7 s, loop |
+| `engine-run.mp3` | Road prime mover, notch 3–8 | same recording | 11.2–17.4 s, loop |
+| `bell.mp3` | Locomotive bell, one strike, retriggered every 0.64 s | same recording | 3.265–4.6 s, high-passed 480 Hz |
+| `chuff.mp3` | Kettle exhaust beat | [623817](https://freesound.org/people/birdOfTheNorth/sounds/623817/), birdOfTheNorth, "single steam train chuff" (cut from keithpeter's CC0 recording [125211](https://freesound.org/people/keithpeter/sounds/125211/)) | whole |
+| `horn-kettle.mp3` | Kettle steam whistle | [71778](https://freesound.org/people/Bidone/sounds/71778/), Bidone, "Steam Whistle.mp3" | 0.25–2.35 s + release 2.35–3.19 s |
+| `horn-road.mp3` | Road air horn (Nathan K5LA) | [455015](https://freesound.org/people/Jack_Carsons_RV/sounds/455015/), Jack_Carsons_RV, "K5LA.ogg" | 6.72–10.85 s, loop |
+| `horn-bullet.mp3` | Bullet horn | [647668](https://freesound.org/people/JotrainG/sounds/647668/), JotrainG, "Train Horn passenger - long blast (InterCity Express)" | 0.10–1.95 s + release 1.95–2.47 s |
+| `flange.mp3` | Flange squeal on curves | [700035](https://freesound.org/people/JotrainG/sounds/700035/), JotrainG, "Train Wheels Ringing Around Bend" | 2.0–7.6 s, high-passed 900 Hz, loop |
+| `brake-squeal.mp3` | Brake shoe squeal stopping | [449912](https://freesound.org/people/jonsept/sounds/449912/), jonsept, "Braking Train.WAV" | 28.6–34.2 s, high-passed 1.5 kHz, loop |
+| `air-release.mp3` | Train brake release "pssh" | [388568](https://freesound.org/people/totalcult/sounds/388568/), totalcult, "Train Air Brake 01.wav" | whole |
+| `clack-1.mp3`, `clack-2.mp3` | Rail-joint clacks, per axle | [455775](https://freesound.org/people/kyles/sounds/455775/), kyles, "freight train pass fast short heavy rail track clacks.flac" | 9.80 s and 11.58 s, 0.36 s each |
+| `couple-hard.mp3` | Hard coupling, buffer stop | [723528](https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/723528/), serøutōnin--deprivəd, "A freight train violently shunting cars" | 0.22–3.0 s |
+| `couple-soft.mp3` | Gentle coupling, slack run-in | [675302](https://freesound.org/people/craigsmith/sounds/675302/), craigsmith, "S33-10 Freight train car bumps & couples; steam & bell noise.wav" | 3.7–5.6 s |
+
+Rejected: freesound uploads described as synthesized (beepbox) or ripped from YouTube compilations, even where marked CC0. Wikimedia Commons search was rate-limiting during this session and wasn't needed.
+
+Licensing: all shipped assets are original procedural code, owner-supplied, or CC0 recordings listed above. The owner's portraits and key art must stay within this project and not be published elsewhere.

@@ -1,5 +1,8 @@
 /**
- * Synthesized horns and whistles (Web Audio, no sample files). Each voice
+ * Horns and whistles. Each engine has a recorded CC0 horn (src/audio/samples.ts):
+ * the attack plays once, the sustain loops while the button is held, and the
+ * recording's own release plays on stop where it has one. If the recording
+ * hasn't loaded (or failed to), the synthesized voice below is used. Each voice
  * sustains until stop() is called; callers wire stop() to pointerup,
  * pointercancel, lostpointercapture, blur and visibilitychange.
  *
@@ -9,7 +12,8 @@
  * steam pressure builds, with a slow vibrato. The whole voice also feeds the
  * shared outdoor echo.
  */
-import { bus, driveCurve, noise } from './context';
+import { bus, driveCurve, noise, type Bus } from './context';
+import { preloadSamples, sample, SAMPLES, type SampleId } from './samples';
 
 export { setMasterVolume } from './context';
 
@@ -67,9 +71,85 @@ export const HORN_RECIPES: Record<HornId, HornRecipe> = {
   },
 };
 
+/** The recording used for each horn. */
+export const HORN_SAMPLES: Record<HornId, SampleId> = {
+  'steam-chime': 'horn-kettle',
+  'diesel-air': 'horn-road',
+  'electric-twotone': 'horn-bullet',
+};
+
+/** Playback level and echo for each recorded horn. */
+const HORN_SAMPLE_MIX: Record<HornId, { gain: number; echo: number }> = {
+  'steam-chime': { gain: 0.75, echo: 0.55 },
+  'diesel-air': { gain: 0.62, echo: 0.5 },
+  'electric-twotone': { gain: 0.55, echo: 0.4 },
+};
+
+function startRecordedHorn(b: Bus, id: HornId, buf: AudioBuffer): HornVoice {
+  const { ac } = b;
+  const sid = HORN_SAMPLES[id];
+  const info = SAMPLES[sid] as { loopStart?: number; loopEnd?: number; tailStart?: number };
+  const mix = HORN_SAMPLE_MIX[id];
+  const t0 = ac.currentTime;
+  const out = ac.createGain();
+  out.gain.value = mix.gain;
+  out.connect(b.out);
+  const send = ac.createGain();
+  send.gain.value = mix.echo;
+  out.connect(send).connect(b.echo);
+
+  const body = ac.createBufferSource();
+  body.buffer = buf;
+  body.loop = true;
+  body.loopStart = info.loopStart ?? 0;
+  body.loopEnd = info.loopEnd ?? buf.duration;
+  const bodyGain = ac.createGain();
+  bodyGain.gain.setValueAtTime(1, t0);
+  body.connect(bodyGain).connect(out);
+  body.start(t0, 0);
+
+  let stopped = false;
+  return {
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      const t = ac.currentTime;
+      bodyGain.gain.cancelScheduledValues(t);
+      bodyGain.gain.setValueAtTime(bodyGain.gain.value, t);
+      let end: number;
+      if (info.tailStart !== undefined && info.tailStart < buf.duration) {
+        // Crossfade into the recording's own release: the valve closing.
+        const tail = ac.createBufferSource();
+        tail.buffer = buf;
+        const tg = ac.createGain();
+        tg.gain.setValueAtTime(0, t);
+        tg.gain.linearRampToValueAtTime(1, t + 0.05);
+        tail.connect(tg).connect(out);
+        tail.start(t, info.tailStart);
+        bodyGain.gain.linearRampToValueAtTime(0, t + 0.07);
+        body.stop(t + 0.1);
+        end = t + (buf.duration - info.tailStart);
+      } else {
+        // No recorded release: let the air die away with a slight pitch sag.
+        bodyGain.gain.setTargetAtTime(0, t, 0.06);
+        body.playbackRate.setTargetAtTime(0.96, t, 0.08);
+        body.stop(t + 0.45);
+        end = t + 0.45;
+      }
+      setTimeout(() => {
+        out.disconnect();
+        send.disconnect();
+      }, (end - t + 1.2) * 1000);
+    },
+  };
+}
+
 export function startHorn(id: HornId): HornVoice {
   const b = bus();
   if (!b) return { stop() {} };
+  void preloadSamples();
+  const recorded = sample(HORN_SAMPLES[id]);
+  if (recorded) return startRecordedHorn(b, id, recorded);
   const { ac } = b;
   const r = HORN_RECIPES[id];
   const t0 = ac.currentTime;

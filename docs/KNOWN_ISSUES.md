@@ -9,7 +9,9 @@
 - `parseImport` size limit counts characters, not bytes.
 - `validateRun` doesn't flag a non-null `pendingEvent`/`crisis` in the wrong phase (harmless; resolvers check the phase).
 - Mobile frame rate: NOT TESTED on real hardware.
-- Sounds are synthesized, not recorded; quality is subjective and NOT TESTED by ear in this environment (headless only checks the code runs without errors).
+- Recorded sounds were chosen from spectra and level analysis; the mix (relative volumes, engine pitch range) is NOT TESTED by ear in this environment. Tune the gains in `horns.ts` (HORN_SAMPLE_MIX) and `trainAudio.ts` if anything is too loud or quiet.
+- The Road uses one recorded engine (idle and running loops) pitched across notches, not a recording per notch; no CC0 per-notch EMD recordings were found (the ones on freesound are synthesized).
+- Bullet still uses synthesized traction motors and inverter whine; only its horn is recorded.
 - Sandbox: switch stands/levers aren't drawn in 3D yet (switches are thrown from the HUD pill or the minimap).
 - Sandbox save isn't included in JSON export/import yet (export covers profile and run).
 - Haptics (`navigator.vibrate`) don't exist on iPhone Safari; levers still click audibly.
