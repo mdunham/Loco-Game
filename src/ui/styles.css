@@ -92,6 +92,7 @@ input[type='range'] { width: 100%; accent-color: var(--brass); height: 32px; }
 
 /* Driving screens */
 .viewport { position: relative; flex: 1 1 auto; min-height: 45vh; background: #6fa6d6; }
+.viewport > div:first-child { position: absolute !important; inset: 0; }
 .viewport.short { flex: 0 0 auto; height: 38vh; min-height: 200px; }
 .overlay { position: absolute; pointer-events: none; }
 .overlay > * { pointer-events: auto; }
