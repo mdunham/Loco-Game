@@ -14,10 +14,9 @@ _Last updated: 2026-12-18, session 6 (more engines, bigger Yard; branches `main`
 - **Session 6:** eight engines with an Engine shed picker (cards with drawings, stats and "Try horn"); engine bodies built once and cached. The Yard grew to 14 switches and about 6.4 km: Coldwater line with run-around and grain elevator, Lookout wye with an oil dock, three grade crossings (lamps and recorded bell), ten switching jobs, day/dusk/night with a headlight, recorded wind/birds/steam-idle ambience, big labelled map. Sandbox save v2.
 - First-drive tutorial in The Yard (5 steps that advance when the player does each one, pulsing the lever to use; `?` reopens it) and "what it does" hints under each lever.
 
-## Paused mid-task (2026-12-18 19:30Z, owner asked to pause for the usage reset)
+## Tutorial (done 2026-12-18 evening)
 
-Tutorial now has 7 steps: the 4 lever steps, then tap-through tips for switches/horn/shed, the big map (pulses the map; the tip card moves to the top so it doesn't cover it) and the job pill. Gates pass on this commit (typecheck, lint, 256 tests, build). NOT yet deployed.
-To finish: check in headless Chromium (iPhone emulation) that tapping the small map enlarges it; a Playwright tap at the map's centre was intercepted by the 3D canvas, which may be a test artefact or a real hit-testing gap in the minimap SVG (check `pointer-events` / z-index on `.overlay.minimap`). Then redeploy to loco.consult-matt.com (docs/DEPLOYMENT.md) and live-check.
+7 steps: 4 lever lessons that advance when done, then tap-through tips for switches/horn/shed, the big map and the job pill (each pulses what it describes). Fixed a real phone bug found while testing: `.overlay { pointer-events: none }` also applied to the minimap SVG and the job pill themselves, so taps on the map background or pill padding fell through to the 3D view; big-map switch dots also got finger-sized invisible hit circles.
 
 ## Exact next task
 

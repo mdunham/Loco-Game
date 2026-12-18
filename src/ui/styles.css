@@ -96,6 +96,9 @@ input[type='range'] { width: 100%; accent-color: var(--brass); height: 32px; }
 .viewport.short { flex: 0 0 auto; height: 38vh; min-height: 200px; }
 .overlay { position: absolute; pointer-events: none; }
 .overlay > * { pointer-events: auto; }
+/* Overlays that are themselves tappable (not just containers): without this the map's
+   background, the job pill's padding and the tip card let taps fall through to the 3D view. */
+.overlay.minimap, .overlay.job-pill, .overlay.tutorial { pointer-events: auto; }
 .overlay.top { top: 0; left: 0; right: 0; display: flex; gap: 0.5rem; align-items: center; padding: 0.5rem; padding-top: max(0.5rem, env(safe-area-inset-top)); }
 .overlay.speedo { right: 0.6rem; bottom: 0.6rem; background: #1e140dcc; padding: 0.4rem 0.8rem; border-radius: var(--radius); text-align: right; }
 .big { font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -162,6 +165,7 @@ input[type='range'] { width: 100%; accent-color: var(--brass); height: 32px; }
 @media (min-width: 560px) { .wide-only { display: inline; } }
 .minimap path { fill: none; stroke: #c2ab8a; stroke-width: 9; }
 .minimap .sw circle { stroke: #1e140d; stroke-width: 5; cursor: pointer; }
+.minimap .sw circle.hit { fill: transparent; stroke: none; }
 .minimap .sw .norm { fill: #8fc46a; }
 .minimap .sw .rev { fill: #ffd27a; }
 .minimap .car { fill: #9a8f80; }
@@ -247,4 +251,4 @@ input[type='range'] { width: 100%; accent-color: var(--brass); height: 32px; }
 .overlay.job-pill { top: 7.1rem; left: 0.5rem; max-width: min(78%, 22rem); background: #1e140dd9; color: var(--ink); border: 1px solid #8a6a40; border-radius: 999px; padding: 0.3rem 0.75rem; font: inherit; font-size: 0.8rem; text-align: left; cursor: pointer; }
 .overlay.job-pill strong { color: var(--brass); margin-left: 0.25rem; }
 /* The map lives bottom-left, so its tip moves up out of the way. */
-.overlay.tutorial.tut-top { bottom: auto; top: 9.4rem; z-index: 6; }
+.overlay.tutorial.tut-top { bottom: auto; top: 0.4rem; right: 0.4rem; max-width: none; z-index: 4; } /* under the big map (z 5) once it opens */
