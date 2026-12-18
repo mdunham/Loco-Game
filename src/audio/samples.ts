@@ -33,7 +33,12 @@ async function loadOne(ac: BaseAudioContext, id: SampleId): Promise<void> {
     const res = await fetch(urlFor(SAMPLES[id].url));
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.arrayBuffer();
-    loaded.set(id, await ac.decodeAudioData(data));
+    // Callback form: older iOS Safari has no promise-returning decodeAudioData.
+    const buf = await new Promise<AudioBuffer>((resolve, reject) => {
+      const p = ac.decodeAudioData(data, resolve, reject) as Promise<AudioBuffer> | undefined;
+      p?.catch(reject);
+    });
+    loaded.set(id, buf);
   } catch {
     failed.add(id);
   }

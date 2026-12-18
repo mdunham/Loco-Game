@@ -23,3 +23,9 @@
 - The owner opened the cloud environment to freesound/Wikimedia/OpenGameArt. Searched freesound (CC0 filter), downloaded 30 candidates and picked 14 clips by spectrum and level analysis (credits in ASSET_MANIFEST, D-21). Skipped uploads that were synthesized or ripped from YouTube.
 - `tools/audio/build_samples.py` cuts, filters and normalises them and builds click-free sustain loops (loop end crossfades into the audio before the loop start, so a decoder's MP3 offset can't cause a click). It also writes `src/audio/sampleManifest.ts`.
 - `src/audio/samples.ts` loads them on the first tap; horns, the Road's engine, chuffs, clacks, squeals, brake release, clanks and the bell use them once decoded and fall back to synthesis otherwise.
+
+## 2026-12-18, session 5: iPhone sound, driving tutorial
+
+- Owner: no sound on iPhone, and players don't understand free driving. Cause found in code: audio only resumed on `pointerdown`/`keydown`, and WebKit doesn't treat a touch's pointerdown as a user activation, so the AudioContext stayed suspended on iPhone. Also Web Audio is muted by the ring/silent switch unless the session is "playback".
+- Fix: `unlockAudio()` (context.ts) on pointerup/touchend/click/keydown, kept listening for iOS interruptions; `navigator.audioSession.type = 'playback'` (Safari 16.4+) or a looping silent `<audio>` on older iOS; one silent sample primed in the gesture; callback-form `decodeAudioData` for old Safari.
+- Added the Yard tutorial (`src/ui/tutorial.ts`, D-23) and lever hints. GitHub had no commits from other sessions to merge.

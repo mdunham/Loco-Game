@@ -19,6 +19,7 @@ import { useGame } from '../state/store';
 import { HornButton } from './HornButton';
 import { Lever, type LeverStop } from './Lever';
 import { LoadingScreen } from './LoadingScreen';
+import { markTutorialSeen, nextStep, TUTORIAL_STEPS, tutorialSeen, type TutorialTarget } from './tutorial';
 
 const SandboxScene = lazy(() => import('../render/SandboxScene').then((m) => ({ default: m.SandboxScene })));
 
@@ -81,6 +82,11 @@ export function Sandbox() {
   const [toast, setToast] = useState<string | null>(initial.problem);
   const [hud, setHud] = useState<Hud | null>(null);
   const [bell, setBell] = useState(false);
+  const [tutStep, setTutStep] = useState<number | null>(() => (tutorialSeen(store) ? null : 0));
+  const tutRef = useRef(tutStep);
+  useEffect(() => {
+    tutRef.current = tutStep;
+  }, [tutStep]);
   const saveBlocked = useRef(initial.problem !== null);
   const sound = useRef<TrainSound | null>(null);
   const soundLoco = playerLoco(hud?.state ?? initial.state);
@@ -184,6 +190,17 @@ export function Sandbox() {
           tick: tick++,
           state: r.state,
         });
+        // Tutorial: advance as soon as the player has done what the current step asks.
+        const ts = tutRef.current;
+        if (ts !== null) {
+          const n = nextStep(ts, { ...controlsRef.current, mph: Math.abs(t.speed) * MPS_TO_MPH });
+          if (n !== ts) {
+            const done = n >= TUTORIAL_STEPS.length;
+            if (done) markTutorialSeen(store);
+            tutRef.current = done ? null : n;
+            setTutStep(tutRef.current);
+          }
+        }
       }
       if (saveT > 3) {
         saveT = 0;
@@ -203,7 +220,7 @@ export function Sandbox() {
       window.removeEventListener('pagehide', save);
       save();
     };
-  }, [flash, save]);
+  }, [flash, save, store]);
 
   const set = useCallback((patch: Partial<Controls>) => setControls((c) => ({ ...c, ...patch })), []);
 
@@ -257,6 +274,13 @@ export function Sandbox() {
     };
   }, [set, flash]);
 
+  const endTutorial = useCallback(() => {
+    markTutorialSeen(store);
+    setTutStep(null);
+  }, [store]);
+  const step = tutStep === null ? null : TUTORIAL_STEPS[tutStep] ?? null;
+  const coach: TutorialTarget = step?.target ?? null;
+
   const loco = hud?.loco ?? playerLoco(initial.state);
   const horn = LOCOMOTIVES[loco].horn;
   const ahead = hud?.ahead ?? null;
@@ -282,9 +306,10 @@ export function Sandbox() {
           </div>
           <button type="button" className="btn small" onClick={() => setCamera((m) => CAMERAS[(CAMERAS.indexOf(m) + 1) % CAMERAS.length]!)}>🎥 {CAMERA_LABEL[camera]}</button>
           <button type="button" className="btn small" aria-pressed={showMap} onClick={() => setShowMap((v) => !v)}>🗺</button>
+          <button type="button" className="btn small" aria-label="How to drive" title="How to drive" onClick={() => setTutStep(0)}>?</button>
         </div>
         {ahead && swName && (
-          <div className="overlay switch-ahead">
+          <div className={`overlay switch-ahead ${coach === 'switch' ? 'coach' : ''}`}>
             <button type="button" className="btn small" disabled={hud?.aheadLocked || !ahead.facing} onClick={() => doThrow(ahead.node)}>
               {ahead.facing
                 ? <>Switch in {Math.round(ahead.distance)} m: <strong>{swName.legs[swState]}</strong> {hud?.aheadLocked ? '🔒' : '⇄'}</>
@@ -294,6 +319,18 @@ export function Sandbox() {
         )}
         {showMap && hud && <Minimap state={hud.state} onThrow={doThrow} />}
         {toast && <div className="overlay toast" role="status">{toast}</div>}
+        {step && tutStep !== null && (
+          <div className="overlay tutorial" role="dialog" aria-label="How to drive">
+            <div className="tut-head">
+              <span className="muted small">Step {tutStep + 1} of {TUTORIAL_STEPS.length}</span>
+              <button type="button" className="link small" onClick={endTutorial}>Skip tips</button>
+            </div>
+            <strong>{step.title}</strong>
+            <p>{step.text}</p>
+            {step.done === null && <button type="button" className="btn small primary" onClick={endTutorial}>Got it</button>}
+            {step.target && step.target !== 'switch' && <p className="tut-arrow" aria-hidden="true">▼ below ▼</p>}
+          </div>
+        )}
         <div className="overlay horn-dock">
           <HornButton horn={horn} />
           <button type="button" className="btn small" onClick={() => playHornPattern(horn, CROSSING_PATTERN)} title="Grade-crossing signal: long, long, short, long">Crossing ▬▬▪▬</button>
@@ -301,7 +338,7 @@ export function Sandbox() {
       </div>
 
       <div className="cab-controls">
-        <Lever name="Reverser" color="black" stops={REV_STOPS} index={1 - controls.reverser}
+        <Lever name="Reverser" hint="direction" highlight={coach === 'reverser'} color="black" stops={REV_STOPS} index={1 - controls.reverser}
           readout={controls.reverser === 1 ? 'FWD' : controls.reverser === -1 ? 'REV' : 'N'}
           onSelect={(i) => {
             const r = (1 - i) as Controls['reverser'];
@@ -312,10 +349,10 @@ export function Sandbox() {
             }
             set({ reverser: r });
           }} />
-        <Lever name="Throttle" color="brass" stops={THROTTLE_STOPS} index={8 - controls.notch}
+        <Lever name="Throttle" hint="▲ more power" highlight={coach === 'throttle'} color="brass" stops={THROTTLE_STOPS} index={8 - controls.notch}
           readout={controls.notch === 0 ? 'IDLE' : `N${controls.notch}`}
           onSelect={(i) => set({ notch: 8 - i })} />
-        <Lever name="Train brake" color="red" stops={TB_STOPS} index={controls.emergency ? 6 : nearest(TB_VALUES, controls.trainBrake)}
+        <Lever name="Train brake" hint="▼ to stop" highlight={coach === 'trainBrake'} color="red" stops={TB_STOPS} index={controls.emergency ? 6 : nearest(TB_VALUES, controls.trainBrake)}
           readout={controls.emergency ? 'EMERG' : controls.trainBrake === 0 ? 'REL' : `${Math.round(controls.trainBrake * 100)}%`}
           onSelect={(i) => {
             if (i === 6) {
@@ -328,7 +365,7 @@ export function Sandbox() {
             }
             set({ trainBrake: TB_VALUES[i]!, emergency: false });
           }} />
-        <Lever name="Engine brake" color="steel" stops={IB_STOPS} index={nearest(IB_VALUES, controls.indep)}
+        <Lever name="Engine brake" hint="▲ REL to go" highlight={coach === 'engineBrake'} color="steel" stops={IB_STOPS} index={nearest(IB_VALUES, controls.indep)}
           readout={controls.indep === 0 ? 'REL' : `${Math.round(controls.indep * 100)}%`}
           onSelect={(i) => set({ indep: IB_VALUES[i]! })} />
         <div className="cab-buttons">
