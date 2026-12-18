@@ -135,3 +135,13 @@ Built from 2bfca0e (gates above), zipped `dist/` with `.htaccess`, uploaded and 
 | `npm run build` | Pass |
 | Headless Chromium, iPhone 13 emulation, fresh storage: tutorial shows "Pick a direction", then advances through brakes, power (train reached 5 mph), slow down, tips; "Got it" hides it and sets the flag; stays hidden after reload; `?` reopens it (skips to the first unfinished step) | Pass, no console or page errors. Screenshots: project files `loco-screens/tutorial-step1-phone.png`, `tutorial-step3-phone.png` |
 | Sound on a real iPhone | NOT TESTED (no device) |
+
+## 2026-12-18 (session 5b): redeploy of 9c2b08f to https://loco.consult-matt.com
+
+Deployed with the static-site-archive deploy (job succeeded 19:00:11Z); live HTML references the new bundle `index-97zVimpa.js`; the archive is no longer served.
+
+| Live check (headless Chromium) | Result |
+|---|---|
+| iPhone 13 emulation, fresh storage: tutorial runs all 5 steps, hides after "Got it", stays hidden after reload, `?` reopens it | Pass. Screenshot: project files `loco-screens/live-tutorial-phone.png` |
+| Recorded horns for Road, Kettle and Bullet, engine loops, chuffs, bell and clacks still play | Pass |
+| Console or page errors | None |
