@@ -114,3 +114,14 @@ Typecheck, lint, 223/223 tests (9 files) and build pass. Deployed the same way (
 | Headless Chromium via `vite preview`: all 14 files fetched (HTTP 200) and decoded after the first tap | Pass; Chromium decodes them gaplessly (no added lead-in) |
 | Headless Chromium in The Yard (instrumented `AudioBufferSourceNode.start`): Road horn loop, engine idle and run loops, flange and brake loops, bell (17 strikes), rail clacks, brake release, soft coupling; Kettle whistle loop + release, chuffs; Bullet horn loop + release | Pass, recorded buffers used; no console or page errors |
 | How it sounds by ear | NOT TESTED (no audio output in this environment) |
+
+## 2026-12-18 (session 4b): redeploy of 2bfca0e (recorded sounds) to https://loco.consult-matt.com
+
+Built from 2bfca0e (gates above), zipped `dist/` with `.htaccess`, uploaded and deployed with the static-site-archive deploy (job succeeded 15:19:04Z). The archive is no longer served (`/loco-dist.zip` falls back to the app's HTML).
+
+| Live check (headless Chromium, 420×860) | Result |
+|---|---|
+| `/audio/horn-road.mp3` | 200, `audio/mpeg`, `Cache-Control: public, max-age=86400` |
+| All 14 recordings fetched after the first tap | Pass (all HTTP 200) and decoded |
+| The Yard with Road, Kettle and Bullet: recorded horns (loop + release), engine loops, chuffs, bell, clacks, squeal loops, brake release, coupling clank all played from recorded buffers | Pass |
+| Console or page errors | None |
