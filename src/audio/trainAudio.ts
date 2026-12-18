@@ -122,6 +122,7 @@ export class TrainSound {
   private chuffAcc = 0;
   private chuffCount = 0;
   private blower?: Loop;
+  private recSteam?: Loop & { node: AudioBufferSourceNode };
   private pumpT = 0;
   // Shared
   private rumble?: Loop & { lp: BiquadFilterNode };
@@ -201,7 +202,19 @@ export class TrainSound {
         if (this.brakeSqueal) this.brakeSqueal.gain.gain.setTargetAtTime(0, ac.currentTime, 0.1);
       }
     }
-    this.recDone = (this.family !== 'diesel' || !!this.recEngine) && !!this.recFlange && !!this.recBrake;
+    if (this.family === 'steam' && !this.recSteam) {
+      const buf = sample('steam-idle');
+      if (buf) {
+        // Recorded engine simmering at a stand: safety valve, blower and air pump.
+        const node = loopSource(ac, buf, 'steam-idle');
+        node.playbackRate.value = this.pitch;
+        const gain = this.gainNode(0);
+        node.connect(gain).connect(out);
+        this.loops.push(node);
+        this.recSteam = { src: node, node, gain };
+      }
+    }
+    this.recDone = (this.family !== 'diesel' || !!this.recEngine) && (this.family !== 'steam' || !!this.recSteam) && !!this.recFlange && !!this.recBrake;
   }
 
   private gainNode(v = 0): GainNode {
@@ -497,9 +510,12 @@ export class TrainSound {
         n++;
       }
       if (this.chuffAcc > spacing) this.chuffAcc = 0;
-      if (this.blower) set(this.blower.gain.gain, notch === 0 ? 0.03 : 0.015, 0.5);
+      if (this.recSteam) {
+        set(this.recSteam.gain.gain, v < 0.5 ? 0.45 : Math.max(0.08, 0.3 - v * 0.02), 0.6);
+        if (this.blower) set(this.blower.gain.gain, 0, 0.5);
+      } else if (this.blower) set(this.blower.gain.gain, notch === 0 ? 0.03 : 0.015, 0.5);
       // Air pump panting at a stand.
-      if (v < 0.1) {
+      if (v < 0.1 && !this.recSteam) {
         this.pumpT += dt;
         if (this.pumpT > 1.6) {
           this.pumpT = 0;

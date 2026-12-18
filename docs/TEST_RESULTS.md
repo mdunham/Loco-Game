@@ -151,3 +151,14 @@ Deployed with the static-site-archive deploy (job succeeded 19:00:11Z); live HTM
 - Gates on 9a2e366: typecheck pass, lint pass, 13 files / 247 tests pass, build pass. Deployed with the static-site-archive deploy (job succeeded 19:08:48Z); live HTML references the new bundle `index-hpDKNTT2.js`.
 - Live, headless Chromium (iPhone 13 emulation): the Yard loads with the engine-shed button, the tutorial runs all 5 steps, no console or page errors.
 - Added 4 CC0 ambience clips (crossing bell, wind, birds, steam idle; not wired in yet). Loop seams checked offline at 4 decoder offsets: every wrap step within the clip's normal 99.9th-percentile sample step. The crossing-bell loop spans exactly 7 strikes. Tests still 247/247 (asset size cap raised to 800 KB total).
+
+## 2026-12-18 (session 6b): chunk 2, bigger Yard (not deployed yet), all observed in this session
+
+| Check | Result |
+|---|---|
+| `npm run typecheck` / `npm run lint` | Pass / Pass |
+| `npm test` | Pass: 14 files, 256 tests (adds `sandboxWorld.test.ts`: wye turns a train, Coldwater run-around and elevator reachable, job progress only counts standing cars clear of the engine's train, job advance, crossing warns on approach and clears after, v1→v2 save migration, bad `time` rejected; switch count 14, length 5.5–8 km) |
+| `npm run build` | Pass |
+| Headless Chromium (`vite preview`, 412×900): drive, brake to a stop, reverser refused while moving, big map opens from the small map and throws a switch (saved `{"P1":1}`), position and switches survive a reload | Pass, no console or page errors |
+| Headless Chromium: job pill shows "Job 1 Spot 2 tank cars at the Oil dock 0/2"; dusk crossing with flashing lamps; Coldwater in orbit view; night wye lit by the headlight; engine shed opens and swaps engines | Pass by screenshot, no errors |
+| Sounds by ear, real phone | NOT TESTED |

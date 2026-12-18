@@ -29,3 +29,9 @@
 - Owner: no sound on iPhone, and players don't understand free driving. Cause found in code: audio only resumed on `pointerdown`/`keydown`, and WebKit doesn't treat a touch's pointerdown as a user activation, so the AudioContext stayed suspended on iPhone. Also Web Audio is muted by the ring/silent switch unless the session is "playback".
 - Fix: `unlockAudio()` (context.ts) on pointerup/touchend/click/keydown, kept listening for iOS interruptions; `navigator.audioSession.type = 'playback'` (Safari 16.4+) or a looping silent `<audio>` on older iOS; one silent sample primed in the gesture; callback-form `decodeAudioData` for old Safari.
 - Added the Yard tutorial (`src/ui/tutorial.ts`, D-23) and lever hints. GitHub had no commits from other sessions to merge.
+
+## 2026-12-18, session 6: more engines, bigger Yard
+
+- Owner: loved the recorded sounds; asked for more track, features, sounds and trains, an easier way to pick trains, faster loading, and a small tutorial.
+- Chunk 1 (9a2e366, live): `engines.ts` roster of 8, `engineModels.ts` for the five new ones, `EngineShed.tsx` picker, cached engine bodies. Tutorial's last tip mentions the 🚂 shed.
+- Chunk 2: Coldwater line, Lookout wye and oil dock (`sandboxLayout.ts`), grade crossings (`crossings.ts`, lamps in SandboxScene, roads and crossbucks in sandboxWorld), switching jobs (`jobs.ts`, job pill), day/dusk/night lighting and headlight, `ambience.ts` (recorded wind, birds and crossing bell, synthesized crickets), steam-idle loop for steam engines, big map with labels. Sandbox save schema v2 with a v1 migration (D-25).

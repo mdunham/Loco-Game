@@ -1,6 +1,6 @@
 # Development status
 
-_Last updated: 2026-12-18, session 5 (iPhone audio fix, Yard tutorial; branches `main`, `claude/project-thread-8tepix`, `claude/project-thread-751jk3`)_
+_Last updated: 2026-12-18, session 6 (more engines, bigger Yard; branches `main`, `claude/project-thread-8tepix`, `claude/project-thread-751jk3`)_
 
 ## Done
 
@@ -11,14 +11,15 @@ _Last updated: 2026-12-18, session 5 (iPhone audio fix, Yard tutorial; branches 
 - Owner's key art as the loading screen.
 - Recorded CC0 sounds (14 clips from freesound, 365 KB): a recorded horn per engine, EMD prime mover loops, steam chuff, bell, rail clacks, flange and brake squeal, brake release, coupler clanks. Synthesized fallback per clip.
 - iPhone audio: unlock on pointerup/touchend/click (iOS doesn't count a touch's pointerdown as a gesture), re-resume after interruptions, "playback" audio session so the silent switch doesn't mute the game.
+- **Session 6:** eight engines with an Engine shed picker (cards with drawings, stats and "Try horn"); engine bodies built once and cached. The Yard grew to 14 switches and about 6.4 km: Coldwater line with run-around and grain elevator, Lookout wye with an oil dock, three grade crossings (lamps and recorded bell), ten switching jobs, day/dusk/night with a headlight, recorded wind/birds/steam-idle ambience, big labelled map. Sandbox save v2.
 - First-drive tutorial in The Yard (5 steps that advance when the player does each one, pulsing the lever to use; `?` reopens it) and "what it does" hints under each lever.
 
 ## Exact next task
 
-1. Owner to confirm sound now works on his iPhone (ring switch on and off) and that the tutorial makes driving clear.
-2. Get the owner's ear on the recorded sounds and tune gains (`HORN_SAMPLE_MIX` in horns.ts, levels in trainAudio.ts). To swap a clip, edit SPECS in `tools/audio/build_samples.py` and rerun it.
-3. Sandbox polish: 3D switch stands, signals, include `loco-sandbox-v1` in export/import, more scenery and industries to spot cars at.
-4. Optional sound work: recorded traction motors for the Bullet, a steam blower/safety-valve loop for the Kettle.
+1. Owner to try chunk 2 (bigger Yard) on his iPhone: the shed, jobs, crossings, time of day, big map, and how the new ambience sounds. Tune gains in `ambience.ts` (wind .32, birds .3, bell up to .8) and `trainAudio.ts` (steam idle .45) by ear.
+2. Tutorial: add one tip about the job pill and the 🗺 big map (the tutorial code is owned by the sound/tutorial thread; coordinate first).
+3. Sandbox polish: compact shed cards on small phones, 3D switch stands, signals, include `loco-sandbox-v1` in export/import, more industries and jobs.
+4. Optional sound work: recorded traction motors for the Bullet and Electric.
 
 ## How to resume
 

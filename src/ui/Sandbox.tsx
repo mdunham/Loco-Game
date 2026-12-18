@@ -470,6 +470,15 @@ export function Sandbox() {
   );
 }
 
+/** Big-map label tweaks so neighbouring names don't overlap (null hides a label). */
+const MAP_LABELS: Record<string, { text?: string; dx?: number; dy?: number } | null> = {
+  T1: null,
+  T3: null,
+  T2: { text: 'Yard', dy: 70 },
+  CE: { dx: -60, dy: -92 },
+  EL2: { dx: -30 },
+};
+
 function Minimap({ state, onThrow, big, onResize }: { state: SandboxState; onThrow: (node: string) => void; big: boolean; onResize: () => void }) {
   const paths = useMemo(() => {
     const out: string[] = [];
@@ -499,9 +508,10 @@ function Minimap({ state, onThrow, big, onResize }: { state: SandboxState; onThr
         );
       })}
       {vehicles.map((v, i) => <circle key={i} cx={v.x} cy={v.z} r={v.loco ? 16 : 10} className={v.player ? 'me' : 'car'} />)}
-      {big && [...NET.nodes.values()].filter((n) => n.label).map((n) => (
-        <text key={n.id} x={n.x} y={n.z - 30} className="map-label">{n.label}</text>
-      ))}
+      {big && [...NET.nodes.values()].filter((n) => n.label && MAP_LABELS[n.id] !== null).map((n) => {
+        const o = MAP_LABELS[n.id];
+        return <text key={n.id} x={n.x + (o?.dx ?? 0)} y={n.z + (o?.dy ?? -30)} className="map-label">{o?.text ?? n.label}</text>;
+      })}
     </svg>
   );
 }
