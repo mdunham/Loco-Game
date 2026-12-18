@@ -5,7 +5,7 @@
  * Pure and deterministic (no randomness at all); state in, state out.
  */
 import { LOCO_DRIVE, VEHICLES, isLoco, type VehicleKind } from '../../content/rollingStock';
-import type { LocoId } from '../../content/types';
+import type { EngineId } from '../../content/engines';
 import { flip, locPose, walk, type Loc, type Network, type SwitchState } from './network';
 
 export const SANDBOX_SCHEMA_VERSION = 1;
@@ -177,7 +177,7 @@ function forces(net: Network, sw: SwitchState, t: Train, c: Controls | null): Fo
     if (veh === loco) brake += t.indepBrake * 0.3 * m * G;
   }
   if (loco && c && c.reverser !== 0 && c.notch > 0) {
-    const d = LOCO_DRIVE[loco.kind as LocoId];
+    const d = LOCO_DRIVE[loco.kind as EngineId];
     const frac = c.notch / d.notches;
     const speed = Math.abs(v);
     const fade = speed > d.maxSpeed ? Math.max(0, 1 - (speed - d.maxSpeed) / (d.maxSpeed * 0.15)) : 1;
@@ -359,7 +359,7 @@ export interface Spot {
   kinds: VehicleKind[];
 }
 
-export function newSandbox(loco: LocoId, playerSpot: Omit<Spot, 'kinds'>, cuts: Spot[]): SandboxState {
+export function newSandbox(loco: EngineId, playerSpot: Omit<Spot, 'kinds'>, cuts: Spot[]): SandboxState {
   let id = 1;
   const mk = (kinds: VehicleKind[], spot: Omit<Spot, 'kinds'>, handbrake: boolean): Train => ({
     id: id++,
@@ -379,12 +379,12 @@ export function newSandbox(loco: LocoId, playerSpot: Omit<Spot, 'kinds'>, cuts: 
 }
 
 /** Replace the player's locomotive type (only while stopped). */
-export function swapLoco(s: SandboxState, loco: LocoId): SandboxState {
+export function swapLoco(s: SandboxState, loco: EngineId): SandboxState {
   const t = playerTrain(s);
   if (t.speed !== 0) return s;
   return { ...s, trains: s.trains.map((x) => (x.id !== t.id ? x : { ...x, vehicles: x.vehicles.map((v) => (isLoco(v.kind) ? { ...v, kind: loco } : v)) })) };
 }
 
-export function playerLoco(s: SandboxState): LocoId {
-  return (locoOf(playerTrain(s))?.kind ?? 'kettle') as LocoId;
+export function playerLoco(s: SandboxState): EngineId {
+  return (locoOf(playerTrain(s))?.kind ?? 'kettle') as EngineId;
 }

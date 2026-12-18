@@ -3,7 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { CAR_KINDS, isLoco, type CarKind } from '../content/rollingStock';
-import type { LocoId } from '../content/types';
+import { ENGINES, type EngineId } from '../content/engines';
 import type { Network } from '../sim/sandbox/network';
 import { placeVehicles, type SandboxState, type VehiclePlacement } from '../sim/sandbox/physics';
 import { LocoCanvas, SkyDome, SunRig, damp, useDisposeOnChange, useVertexColorMaterial } from './common';
@@ -20,7 +20,7 @@ export interface SandboxSceneProps {
   /** m/s of the player's train (for wheel spin / smoke). */
   speedRef: MutableRefObject<number>;
   /** Player's engine type and wheelslip, updated by the parent at UI rate. */
-  locoKind: LocoId;
+  locoKind: EngineId;
   slipping: boolean;
   camera: CameraMode;
   reducedMotion: boolean;
@@ -115,10 +115,8 @@ function World({ net, simRef, speedRef, locoKind, slipping, camera, reducedMotio
     const look = new THREE.Vector3();
     if (camera === 'cab') {
       // Eye sits just ahead of each cab's front windows, looking over the hood (see trainRig.ts).
-      const cabBack = locoKind === 'kettle' ? -0.6 : locoKind === 'road' ? 3.5 : 4.3;
-      const cabUp = locoKind === 'kettle' ? 3.7 : locoKind === 'road' ? 4.15 : 3.6;
-      // The engineer sits on the right, looking along the hood or boiler.
-      const side = locoKind === 'kettle' ? 1.05 : locoKind === 'road' ? 1.2 : 0;
+      // The engineer sits on the right, looking along the hood or boiler (offsets in content/engines.ts).
+      const { ahead: cabBack, up: cabUp, side } = ENGINES[locoKind].cab;
       const sx = -fz * side;
       const sz = fx * side;
       want.set(locoP.x + fx * cabBack + sx, locoP.y + cabUp, locoP.z + fz * cabBack + sz);

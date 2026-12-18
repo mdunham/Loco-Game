@@ -13,11 +13,12 @@
  * shared outdoor echo.
  */
 import { bus, driveCurve, noise, type Bus } from './context';
+import type { HornIdRef } from '../content/types';
 import { preloadSamples, sample, SAMPLES, type SampleId } from './samples';
 
 export { setMasterVolume } from './context';
 
-export type HornId = 'steam-chime' | 'diesel-air' | 'electric-twotone';
+export type HornId = HornIdRef;
 
 export interface HornVoice {
   stop(): void;
@@ -69,6 +70,32 @@ export const HORN_RECIPES: Record<HornId, HornRecipe> = {
     breath: 0.03, breathQ: 6, attack: 0.025, release: 0.09, scoop: 0.02, scoopTime: 0.05,
     vibratoHz: 0, vibratoCents: 0, alternate: 0.55, gain: 0.26, echo: 0.4,
   },
+  // Synthesized fallbacks for the sandbox engines (used only until the recordings load).
+  'steam-hooter': {
+    notes: [196, 233, 294, 349, 392], wave: 'triangle', bell: 1, bellQ: 9, cutoff: 3000, drive: 1.4,
+    breath: 0.6, breathQ: 20, attack: 0.22, release: 0.4, scoop: 0.1, scoopTime: 0.4,
+    vibratoHz: 3.8, vibratoCents: 10, alternate: 0, gain: 0.34, echo: 0.65,
+  },
+  'diesel-single': {
+    notes: [440], wave: 'sawtooth', bell: 2, bellQ: 2.5, cutoff: 3000, drive: 3.6,
+    breath: 0.05, breathQ: 6, attack: 0.04, release: 0.12, scoop: 0.04, scoopTime: 0.1,
+    vibratoHz: 7, vibratoCents: 5, alternate: 0, gain: 0.3, echo: 0.45,
+  },
+  'diesel-heavy': {
+    notes: [262, 330, 392, 466, 523], wave: 'sawtooth', bell: 2, bellQ: 2, cutoff: 2200, drive: 3.4,
+    breath: 0.06, breathQ: 6, attack: 0.08, release: 0.2, scoop: 0.06, scoopTime: 0.14,
+    vibratoHz: 6, vibratoCents: 4, alternate: 0, gain: 0.32, echo: 0.6,
+  },
+  airchime: {
+    notes: [370, 440, 554], wave: 'sawtooth', bell: 2, bellQ: 2.4, cutoff: 2800, drive: 2.8,
+    breath: 0.06, breathQ: 6, attack: 0.05, release: 0.16, scoop: 0.04, scoopTime: 0.1,
+    vibratoHz: 6, vibratoCents: 4, alternate: 0, gain: 0.3, echo: 0.55,
+  },
+  'electric-high': {
+    notes: [622, 523], wave: 'sawtooth', bell: 1.5, bellQ: 3, cutoff: 3800, drive: 2.4,
+    breath: 0.03, breathQ: 6, attack: 0.03, release: 0.1, scoop: 0.02, scoopTime: 0.05,
+    vibratoHz: 0, vibratoCents: 0, alternate: 0.6, gain: 0.26, echo: 0.45,
+  },
 };
 
 /** The recording used for each horn. */
@@ -76,13 +103,24 @@ export const HORN_SAMPLES: Record<HornId, SampleId> = {
   'steam-chime': 'horn-kettle',
   'diesel-air': 'horn-road',
   'electric-twotone': 'horn-bullet',
+  // Sandbox engines reuse the three recordings at other pitches, so each still sounds distinct.
+  'steam-hooter': 'horn-kettle',
+  'diesel-single': 'horn-road',
+  'diesel-heavy': 'horn-road',
+  airchime: 'horn-road',
+  'electric-high': 'horn-bullet',
 };
 
-/** Playback level and echo for each recorded horn. */
-const HORN_SAMPLE_MIX: Record<HornId, { gain: number; echo: number }> = {
-  'steam-chime': { gain: 0.75, echo: 0.55 },
-  'diesel-air': { gain: 0.62, echo: 0.5 },
-  'electric-twotone': { gain: 0.55, echo: 0.4 },
+/** Playback level, echo and pitch (playback rate) for each recorded horn. */
+const HORN_SAMPLE_MIX: Record<HornId, { gain: number; echo: number; rate: number }> = {
+  'steam-chime': { gain: 0.75, echo: 0.55, rate: 1 },
+  'diesel-air': { gain: 0.62, echo: 0.5, rate: 1 },
+  'electric-twotone': { gain: 0.55, echo: 0.4, rate: 1 },
+  'steam-hooter': { gain: 0.8, echo: 0.65, rate: 0.78 },
+  'diesel-single': { gain: 0.55, echo: 0.45, rate: 1.26 },
+  'diesel-heavy': { gain: 0.7, echo: 0.6, rate: 0.84 },
+  airchime: { gain: 0.6, echo: 0.55, rate: 1.12 },
+  'electric-high': { gain: 0.55, echo: 0.45, rate: 0.82 },
 };
 
 function startRecordedHorn(b: Bus, id: HornId, buf: AudioBuffer): HornVoice {
@@ -103,6 +141,7 @@ function startRecordedHorn(b: Bus, id: HornId, buf: AudioBuffer): HornVoice {
   body.loop = true;
   body.loopStart = info.loopStart ?? 0;
   body.loopEnd = info.loopEnd ?? buf.duration;
+  body.playbackRate.value = mix.rate;
   const bodyGain = ac.createGain();
   bodyGain.gain.setValueAtTime(1, t0);
   body.connect(bodyGain).connect(out);
@@ -121,6 +160,7 @@ function startRecordedHorn(b: Bus, id: HornId, buf: AudioBuffer): HornVoice {
         // Crossfade into the recording's own release: the valve closing.
         const tail = ac.createBufferSource();
         tail.buffer = buf;
+        tail.playbackRate.value = mix.rate;
         const tg = ac.createGain();
         tg.gain.setValueAtTime(0, t);
         tg.gain.linearRampToValueAtTime(1, t + 0.05);
@@ -128,11 +168,11 @@ function startRecordedHorn(b: Bus, id: HornId, buf: AudioBuffer): HornVoice {
         tail.start(t, info.tailStart);
         bodyGain.gain.linearRampToValueAtTime(0, t + 0.07);
         body.stop(t + 0.1);
-        end = t + (buf.duration - info.tailStart);
+        end = t + (buf.duration - info.tailStart) / mix.rate;
       } else {
         // No recorded release: let the air die away with a slight pitch sag.
         bodyGain.gain.setTargetAtTime(0, t, 0.06);
-        body.playbackRate.setTargetAtTime(0.96, t, 0.08);
+        body.playbackRate.setTargetAtTime(0.96 * mix.rate, t, 0.08);
         body.stop(t + 0.45);
         end = t + 0.45;
       }

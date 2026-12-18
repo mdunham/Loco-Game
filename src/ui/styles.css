@@ -201,3 +201,27 @@ input[type='range'] { width: 100%; accent-color: var(--brass); height: 32px; }
   .screen.sandbox .cab-controls, .screen.sandbox .consist, .screen.sandbox .hint { grid-column: 2; }
   .screen.sandbox .cab-controls { align-content: start; }
 }
+
+/* Engine shed */
+.shed { position: fixed; inset: 0; z-index: 40; background: #1a110bf2; overflow-y: auto; padding: max(0.8rem, env(safe-area-inset-top)) 0.8rem 1.5rem; }
+.shed-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; position: sticky; top: calc(-1 * max(0.8rem, env(safe-area-inset-top))); background: #1a110b; padding: 0.4rem 0; z-index: 1; }
+.shed-head h2 { margin: 0; color: var(--brass); }
+.shed-note { margin: 0.2rem 0 0.6rem; }
+.shed-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 0.7rem; }
+.shed-card { background: var(--panel); border: 2px solid #5a4028; border-radius: var(--radius); padding: 0.6rem; display: flex; flex-direction: column; gap: 0.25rem; }
+.shed-card.mine { border-color: var(--brass); }
+.shed-title { display: flex; align-items: baseline; justify-content: space-between; gap: 0.4rem; }
+.shed-title strong { font-size: 1.1rem; }
+.fam { font-size: 0.7rem; padding: 0.05rem 0.45rem; border-radius: 99px; background: #0005; }
+.fam.steam { color: #ffb48a; }
+.fam.diesel { color: #ffd27a; }
+.fam.electric { color: #9fd3ff; }
+.shed-blurb { margin: 0.15rem 0 0.25rem; color: var(--ink); opacity: 0.9; }
+.engine-icon { width: 100%; height: auto; max-height: 64px; background: linear-gradient(#e9d3a3, #c99f5d); border-radius: 8px; padding: 4px 6px 0; }
+.stat { display: grid; grid-template-columns: 3.2rem 1fr; align-items: center; gap: 0.4rem; font-size: 0.75rem; color: var(--muted); }
+.stat i { display: block; height: 6px; border-radius: 3px; background: #0006; overflow: hidden; }
+.stat b { display: block; height: 100%; background: linear-gradient(90deg, var(--rust), var(--brass)); }
+.shed-actions { display: flex; gap: 0.4rem; margin-top: 0.35rem; }
+.shed-actions .btn { flex: 1; min-height: 44px; }
+.engine-pick { display: inline-flex; align-items: center; gap: 0.35rem; margin-left: auto; }
+.engine-pick .engine-icon { width: 48px; max-height: 22px; padding: 1px 2px 0; border-radius: 4px; }

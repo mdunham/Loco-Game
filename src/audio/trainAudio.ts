@@ -14,12 +14,12 @@
  *   curves, brake-pipe exhaust, brake-shoe squeal, coupler clanks, the bell.
  * TrainSound.update() is called every animation frame with the sim's state.
  */
-import type { LocoId } from '../content/types';
+import { ENGINES, type EngineFamily, type EngineId } from '../content/engines';
 import { bus, cached, noise, playBuffer, type Bus } from './context';
 import { loopSource, preloadSamples, sample } from './samples';
 
 export interface TrainSoundInput {
-  loco: LocoId;
+  loco: EngineId;
   notch: number;
   /** m/s, signed. */
   speed: number;
@@ -105,7 +105,6 @@ export class TrainSound {
   private b: Bus;
   private nodes: AudioNode[] = [];
   private loops: AudioScheduledSourceNode[] = [];
-  private loco: LocoId;
   // Diesel
   private rpm = 0.3;
   private load = 0;
@@ -143,13 +142,18 @@ export class TrainSound {
   private recDone = false;
   private lastReleaseAt = -10;
 
-  constructor(b: Bus, loco: LocoId) {
+  private family: EngineFamily;
+  /** Engine sound pitch (1 = the recording). */
+  private pitch: number;
+
+  constructor(b: Bus, loco: EngineId) {
     this.b = b;
-    this.loco = loco;
+    this.family = ENGINES[loco].family;
+    this.pitch = ENGINES[loco].pitch;
     this.build();
   }
 
-  static create(loco: LocoId): TrainSound | null {
+  static create(loco: EngineId): TrainSound | null {
     const b = bus();
     if (!b) return null;
     void preloadSamples();
@@ -159,7 +163,7 @@ export class TrainSound {
   /** Swaps in recorded loops as their files finish decoding. Cheap once all are built. */
   private adoptRecordings() {
     const { ac, out } = this.b;
-    if (this.loco === 'road' && !this.recEngine) {
+    if (this.family === 'diesel' && !this.recEngine) {
       const idleBuf = sample('engine-idle');
       const runBuf = sample('engine-run');
       if (idleBuf && runBuf) {
@@ -197,7 +201,7 @@ export class TrainSound {
         if (this.brakeSqueal) this.brakeSqueal.gain.gain.setTargetAtTime(0, ac.currentTime, 0.1);
       }
     }
-    this.recDone = (this.loco !== 'road' || !!this.recEngine) && !!this.recFlange && !!this.recBrake;
+    this.recDone = (this.family !== 'diesel' || !!this.recEngine) && !!this.recFlange && !!this.recBrake;
   }
 
   private gainNode(v = 0): GainNode {
@@ -272,7 +276,7 @@ export class TrainSound {
       this.airHiss = { src, gain, bp };
     }
 
-    if (this.loco === 'road') {
+    if (this.family === 'diesel') {
       // Prime mover: firing pulses through a body filter, a half-rate sub and a lumpy
       // once-per-revolution amplitude lope.
       const fire = this.osc('sawtooth', 84);
@@ -299,7 +303,7 @@ export class TrainSound {
       t.connect(tg).connect(out);
       this.turbo = { src: t, gain: tg, osc: t };
     }
-    if (this.loco === 'road' || this.loco === 'bullet') {
+    if (this.family === 'diesel' || this.family === 'electric') {
       const osc = this.osc('sawtooth', 100);
       const osc2 = this.osc('sine', 200);
       const lp = this.filter('lowpass', 1800, 1);
@@ -310,7 +314,7 @@ export class TrainSound {
       lp.connect(gain).connect(out);
       this.motor = { src: osc, gain, osc, osc2 };
     }
-    if (this.loco === 'bullet') {
+    if (this.family === 'electric') {
       const osc = this.osc('square', 340);
       const bp = this.filter('bandpass', 700, 1.2);
       const gain = this.gainNode(0);
@@ -322,7 +326,7 @@ export class TrainSound {
       const fg = this.gainNode(0.035);
       src.connect(fbp).connect(fg).connect(out);
     }
-    if (this.loco === 'kettle') {
+    if (this.family === 'steam') {
       // Blower / safety-valve simmer.
       const { src } = this.noiseLoop();
       const hp = this.filter('highpass', 3000, 0.5);
@@ -430,12 +434,12 @@ export class TrainSound {
 
     // Motive power.
     const notch = p.notch;
-    if (this.loco === 'road' && this.fire && this.sub && this.engineLp && this.engineGain && this.lope) {
+    if (this.family === 'diesel' && this.fire && this.sub && this.engineLp && this.engineGain && this.lope) {
       const targetRpm = 0.35 + (notch / 8) * 0.65 + (p.slipping ? 0.05 : 0);
       const rate = targetRpm > this.rpm ? 0.13 : 0.2; // spools up slower than it drops
       this.rpm += Math.sign(targetRpm - this.rpm) * Math.min(Math.abs(targetRpm - this.rpm), rate * dt);
       this.load += (notch / 8 - this.load) * Math.min(1, dt * 1.5);
-      const fireHz = 240 * this.rpm; // 16 cylinders, two-stroke: 16 firings per rev
+      const fireHz = 240 * this.rpm * this.pitch; // 16 cylinders, two-stroke: 16 firings per rev
       set(this.fire.frequency, fireHz, 0.05);
       set(this.sub.frequency, fireHz / 2, 0.05);
       set(this.lope.frequency, fireHz / 16, 0.05);
@@ -443,7 +447,7 @@ export class TrainSound {
       if (this.recEngine) {
         // Recorded EMD prime mover: the idle loop pitches up through the low notches and
         // hands over to the running loop (recorded about 25% faster) from notch 2-5.
-        const pitch = 1 + ((this.rpm - 0.35) / 0.65) * 0.85;
+        const pitch = (1 + ((this.rpm - 0.35) / 0.65) * 0.85) * this.pitch;
         const w = Math.max(0, Math.min(1, (this.rpm - 0.45) / 0.28));
         const level = 0.42 + this.load * 0.3;
         set(this.recEngine.idle.playbackRate, pitch, 0.08);
@@ -465,8 +469,8 @@ export class TrainSound {
     }
     if (this.motor) {
       const pull = notch > 0 ? notch / 8 : 0.15;
-      const base = this.loco === 'bullet' ? 38 : 22;
-      const g = v < 0.2 ? 0 : Math.min(this.loco === 'bullet' ? 0.07 : 0.035, (0.01 + pull * 0.05) * Math.min(1, v / 2));
+      const base = this.family === 'electric' ? 38 : 22;
+      const g = v < 0.2 ? 0 : Math.min(this.family === 'electric' ? 0.07 : 0.035, (0.01 + pull * 0.05) * Math.min(1, v / 2));
       set(this.motor.gain.gain, g, 0.12);
       set(this.motor.osc.frequency, 30 + v * base, 0.05);
       set(this.motor.osc2.frequency, (30 + v * base) * 2.02, 0.05);
@@ -479,11 +483,11 @@ export class TrainSound {
       set(this.inverter.gain.gain, g, 0.08);
       set(this.inverter.osc.frequency, steps[idx]! + (v % 1.1) * 30, 0.03);
     }
-    if (this.loco === 'kettle') {
+    if (this.family === 'steam') {
       // Four exhaust beats per driver revolution, accented like a real two-cylinder engine.
       const wheelSpeed = v * (p.slipping ? 2.6 : 1);
       this.chuffAcc += wheelSpeed * dt;
-      const spacing = DRIVER_CIRCUMFERENCE / 4;
+      const spacing = (DRIVER_CIRCUMFERENCE / this.pitch) / 4; // bigger drivers (lower pitch) chuff less often
       const strength = notch > 0 ? 0.12 + (notch / 8) * 0.5 : v > 0.5 ? 0.03 : 0;
       let n = 0;
       while (this.chuffAcc >= spacing && n < 6) {

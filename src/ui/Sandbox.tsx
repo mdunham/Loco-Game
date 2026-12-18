@@ -1,11 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CROSSING_PATTERN, playHornPattern } from '../audio/horns';
 import { TrainSound } from '../audio/trainAudio';
-import { LOCOMOTIVES, LOCO_ORDER } from '../content/locomotives';
+import { ENGINES, type EngineId } from '../content/engines';
 import { VEHICLES, isLoco } from '../content/rollingStock';
 import { SWITCH_NAMES } from '../content/sandboxLayout';
 import { SANDBOX_NET as NET, initialSandbox } from '../content/sandboxSetup';
-import type { LocoId } from '../content/types';
 import type { CameraMode } from '../render/SandboxScene';
 import { MPS_TO_MPH } from '../sim/drive';
 import { flip, locPose, switchAhead, type SwitchAhead } from '../sim/sandbox/network';
@@ -16,6 +15,7 @@ import {
 import { SANDBOX_SLOT } from '../save/sandboxSchema';
 import { loadSlot, writeSlot } from '../save/storage';
 import { useGame } from '../state/store';
+import { EngineIcon, EngineShed } from './EngineShed';
 import { HornButton } from './HornButton';
 import { Lever, type LeverStop } from './Lever';
 import { LoadingScreen } from './LoadingScreen';
@@ -39,7 +39,7 @@ interface Hud {
   aheadLocked: boolean;
   stopped: boolean;
   consist: { id: number; kind: string }[];
-  loco: LocoId;
+  loco: EngineId;
   tick: number;
   /** Snapshot of the world for rendering UI (the live state stays in a ref). */
   state: SandboxState;
@@ -81,6 +81,7 @@ export function Sandbox() {
   const [toast, setToast] = useState<string | null>(initial.problem);
   const [hud, setHud] = useState<Hud | null>(null);
   const [bell, setBell] = useState(false);
+  const [shedOpen, setShedOpen] = useState(false);
   const saveBlocked = useRef(initial.problem !== null);
   const sound = useRef<TrainSound | null>(null);
   const soundLoco = playerLoco(hud?.state ?? initial.state);
@@ -258,7 +259,7 @@ export function Sandbox() {
   }, [set, flash]);
 
   const loco = hud?.loco ?? playerLoco(initial.state);
-  const horn = LOCOMOTIVES[loco].horn;
+  const horn = ENGINES[loco].horn;
   const ahead = hud?.ahead ?? null;
   const swName = ahead ? SWITCH_NAMES[ahead.node] : null;
   const swState = ahead && hud ? (hud.state.switches[ahead.node] ?? 0) : 0;
@@ -282,6 +283,7 @@ export function Sandbox() {
           </div>
           <button type="button" className="btn small" onClick={() => setCamera((m) => CAMERAS[(CAMERAS.indexOf(m) + 1) % CAMERAS.length]!)}>🎥 {CAMERA_LABEL[camera]}</button>
           <button type="button" className="btn small" aria-pressed={showMap} onClick={() => setShowMap((v) => !v)}>🗺</button>
+          <button type="button" className="btn small shed-open" onClick={() => setShedOpen(true)} aria-label="Engine shed: change engine">🚂</button>
         </div>
         {ahead && swName && (
           <div className="overlay switch-ahead">
@@ -355,16 +357,9 @@ export function Sandbox() {
               <span className={`chip ${isLoco(v.kind as never) ? 'loco' : ''}`}>{VEHICLES[v.kind as keyof typeof VEHICLES].name}</span>
             </span>
           ))}
-          {/* Always rendered so the controls don't jump when the train starts moving. */}
-          <span className="swap" title={hud.stopped ? undefined : 'Stop to change engines'}>
-            <span className="muted small">Engine:</span>
-            {LOCO_ORDER.map((id) => (
-              <button key={id} type="button" className={`tab ${loco === id ? 'on' : ''}`} disabled={!hud.stopped && loco !== id}
-                onClick={() => { if (hud.stopped) simRef.current = swapLoco(simRef.current, id); }}>
-                {LOCOMOTIVES[id].name}
-              </button>
-            ))}
-          </span>
+          <button type="button" className="btn small engine-pick" onClick={() => setShedOpen(true)}>
+            <EngineIcon id={loco} /> {ENGINES[loco].name} · Change
+          </button>
           <button type="button" className="btn small" onClick={() => {
             if (!window.confirm('Reset the sandbox? Your train and all cars go back to their starting places.')) return;
             simRef.current = initialSandbox(loco);
@@ -373,6 +368,19 @@ export function Sandbox() {
             flash('Sandbox reset.');
           }}>Reset world</button>
         </div>
+      )}
+      {shedOpen && (
+        <EngineShed current={loco} canSwap={hud?.stopped ?? true} onClose={() => setShedOpen(false)}
+          onPick={(id) => {
+            const next = swapLoco(simRef.current, id);
+            if (next === simRef.current) {
+              flash('Stop the train to change engines.');
+              return;
+            }
+            simRef.current = next;
+            setShedOpen(false);
+            flash(`${ENGINES[id].name} is on your train.`);
+          }} />
       )}
       <p className="hint muted">Tap ⇄ to throw the switch ahead, or tap a switch on the map. Back slowly into cars to couple them; tap ✂ to uncouple. Drag the levers: throttle up for power, brake handles down to apply. Keys: W/S throttle, A/D reverser, [ ] train brake, ; ' engine brake, Space horn, B bell, X sand, E emergency, C camera.</p>
     </div>

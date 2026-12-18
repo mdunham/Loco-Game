@@ -7,8 +7,8 @@
  * (only while slipping). Only the body casts a shadow.
  */
 import * as THREE from 'three';
-import { LOCOMOTIVES } from '../content/locomotives';
-import type { LocoId } from '../content/types';
+import { ENGINES, type EngineId } from '../content/engines';
+import { buildElectric, buildHauler, buildMogul, buildStreamliner, buildSwitcher, type Axle, type TrainSpec } from './engineModels';
 import { MeshBuilder, makeVertexColorMaterial, xf } from './geom';
 import { GAUGE } from './track';
 
@@ -18,20 +18,6 @@ const GLASS = '#18202a';
 const BRASS = '#c9a24a';
 const LAMP = '#ffe7a3';
 
-interface Axle {
-  x: number;
-  r: number;
-  driven: boolean;
-}
-
-interface TrainSpec {
-  body: THREE.BufferGeometry;
-  wheelColor: string;
-  axles: Axle[];
-  /** Smoke emitter (steam only). */
-  stack: THREE.Vector3 | null;
-  length: number;
-}
 
 function buildKettle(colors: { body: string; trim: string; cab: string }): TrainSpec {
   const b = new MeshBuilder();
@@ -260,9 +246,28 @@ export interface TrainRig {
   dispose(): void;
 }
 
-export function createTrainRig(loco: LocoId): TrainRig {
-  const colors = LOCOMOTIVES[loco].colors;
-  const spec = loco === 'kettle' ? buildKettle(colors) : loco === 'road' ? buildRoad(colors) : buildBullet(colors);
+const BUILDERS: Record<EngineId, (c: { body: string; trim: string; cab: string }) => TrainSpec> = {
+  kettle: buildKettle, road: buildRoad, bullet: buildBullet,
+  mogul: buildMogul, switcher: buildSwitcher, streamliner: buildStreamliner, hauler: buildHauler, electric: buildElectric,
+};
+
+/**
+ * Bodies are built the first time an engine is chosen and then kept, so
+ * swapping back and forth in the engine shed is instant and nothing is built
+ * for engines the player never picks.
+ */
+const specCache = new Map<EngineId, TrainSpec>();
+function specFor(loco: EngineId): TrainSpec {
+  let spec = specCache.get(loco);
+  if (!spec) {
+    spec = BUILDERS[loco](ENGINES[loco].colors);
+    specCache.set(loco, spec);
+  }
+  return spec;
+}
+
+export function createTrainRig(loco: EngineId): TrainRig {
+  const spec = specFor(loco);
   const material = makeVertexColorMaterial();
   const group = new THREE.Group();
   group.name = `train-${loco}`;
@@ -396,7 +401,6 @@ export function createTrainRig(loco: LocoId): TrainRig {
       stepPool(sparks, dt, 9, 0.5, false);
     },
     dispose() {
-      spec.body.dispose();
       wheelGeo.dispose();
       smokeGeo.dispose();
       sparkGeo.dispose();

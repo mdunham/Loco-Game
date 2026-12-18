@@ -2,7 +2,9 @@ export type StoryId = 'frontier' | 'silver' | 'homestead' | 'midnight';
 export type DriverId = 'patrick' | 'matthew';
 export type LocoId = 'kettle' | 'road' | 'bullet';
 export type PaceId = 'easy' | 'steady' | 'hard';
-export type HornIdRef = 'steam-chime' | 'diesel-air' | 'electric-twotone';
+export type HornIdRef =
+  | 'steam-chime' | 'diesel-air' | 'electric-twotone'
+  | 'steam-hooter' | 'diesel-single' | 'diesel-heavy' | 'airchime' | 'electric-high';
 
 export interface Locomotive {
   id: LocoId;

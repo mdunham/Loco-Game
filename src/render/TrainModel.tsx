@@ -1,10 +1,10 @@
 import { useEffect, useMemo, type RefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
-import type { LocoId } from '../content/types';
+import type { EngineId } from '../content/engines';
 import { createTrainRig } from './trainRig';
 
 export interface TrainModelProps {
-  loco: LocoId;
+  loco: EngineId;
   /** Speed in m/s (drives wheel spin and smoke rate). Ignored if speedRef is given. */
   speed?: number;
   /** Per-frame speed source (m/s) that avoids React re-renders. */
