@@ -53,3 +53,16 @@ Checked against the live site in headless Chromium (Pixel 7 emulation and 1280×
 | Reload keeps the run (`loco-run-v1` saved, "Continue" offered) | Pass |
 | Offline reload after first visit loads the title screen | Pass |
 | Console errors, page errors, or HTTP 4xx/5xx responses | None |
+
+## 2026-12-18 (session 2b): redeploy of bce830f (leg 2–5 beats, update banner, lazy 3D)
+
+Typecheck, lint, 200/200 tests and build pass. Deployed the same way (deploy job succeeded 14:19:43Z); served `index.html` matches `dist/index.html` and the archive is no longer served. Live check in headless Chromium (Pixel 7 emulation and 1280×800), all observed:
+
+| Check | Result |
+|---|---|
+| Title screen, service worker active | Pass |
+| The Yard lazy-loads and renders the 3D scene | Pass |
+| New run → Ember Tank depot → Depart → "Cattle on the Line" event card with 3 choices | Pass |
+| Reload keeps the run; deep link falls back to the app; offline reload loads the title | Pass |
+| Console errors, page errors, HTTP 4xx/5xx | None |
+| Update banner for returning visitors | NOT TESTED live (needs a visitor holding the previous service worker) |
