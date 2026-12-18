@@ -351,27 +351,29 @@ export function Sandbox() {
             </button>
           </div>
         )}
-        {mapMode !== 'off' && hud && <Minimap state={hud.state} onThrow={doThrow} big={mapMode === 'big'} onResize={() => setMapMode((m) => (m === 'big' ? 'small' : 'big'))} />}
+        {mapMode !== 'off' && hud && <Minimap state={hud.state} onThrow={doThrow} big={mapMode === 'big'} coach={coach === 'map'} onResize={() => setMapMode((m) => (m === 'big' ? 'small' : 'big'))} />}
         {hud && (() => {
           const job = JOBS[hud.state.jobs.index % JOBS.length]!;
           const have = Math.min(job.count, jobProgress(NET, hud.state, job));
           return (
-            <button type="button" className="overlay job-pill" onClick={() => flash(`${describeJob(job)}: ${industryOf(job.industry).where}. Leave the cars standing there, uncoupled from your engine.`)}>
+            <button type="button" className={`overlay job-pill ${coach === 'job' ? 'coach' : ''}`} onClick={() => flash(`${describeJob(job)}: ${industryOf(job.industry).where}. Leave the cars standing there, uncoupled from your engine.`)}>
               <span className="muted small">Job {hud.state.jobs.done + 1}</span> {describeJob(job)} <strong>{have}/{job.count}</strong>
             </button>
           );
         })()}
         {toast && <div className="overlay toast" role="status">{toast}</div>}
         {step && tutStep !== null && (
-          <div className="overlay tutorial" role="dialog" aria-label="How to drive">
+          <div className={`overlay tutorial ${step.target === 'map' ? 'tut-top' : ''}`} role="dialog" aria-label="How to drive">
             <div className="tut-head">
               <span className="muted small">Step {tutStep + 1} of {TUTORIAL_STEPS.length}</span>
               <button type="button" className="link small" onClick={endTutorial}>Skip tips</button>
             </div>
             <strong>{step.title}</strong>
             <p>{step.text}</p>
-            {step.done === null && <button type="button" className="btn small primary" onClick={endTutorial}>Got it</button>}
-            {step.target && step.target !== 'switch' && <p className="tut-arrow" aria-hidden="true">▼ below ▼</p>}
+            {step.done === null && (tutStep < TUTORIAL_STEPS.length - 1
+              ? <button type="button" className="btn small primary" onClick={() => setTutStep(tutStep + 1)}>Next</button>
+              : <button type="button" className="btn small primary" onClick={endTutorial}>Got it</button>)}
+            {(step.target === 'reverser' || step.target === 'throttle' || step.target === 'trainBrake' || step.target === 'engineBrake') && <p className="tut-arrow" aria-hidden="true">▼ below ▼</p>}
           </div>
         )}
         <div className="overlay horn-dock">
@@ -479,7 +481,7 @@ const MAP_LABELS: Record<string, { text?: string; dx?: number; dy?: number } | n
   EL2: { dx: -30 },
 };
 
-function Minimap({ state, onThrow, big, onResize }: { state: SandboxState; onThrow: (node: string) => void; big: boolean; onResize: () => void }) {
+function Minimap({ state, onThrow, big, onResize, coach = false }: { state: SandboxState; onThrow: (node: string) => void; big: boolean; onResize: () => void; coach?: boolean }) {
   const paths = useMemo(() => {
     const out: string[] = [];
     for (const e of NET.edges.values()) out.push(e.pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.z.toFixed(1)}`).join(''));
@@ -490,7 +492,7 @@ function Minimap({ state, onThrow, big, onResize }: { state: SandboxState; onThr
     [state],
   );
   return (
-    <svg className={`overlay minimap ${big ? 'big' : ''}`} viewBox="-990 -470 2120 820" role="img" aria-label="Track map. Tap a dot to throw a switch."
+    <svg className={`overlay minimap ${big ? 'big' : ''} ${coach ? 'coach' : ''}`} viewBox="-990 -470 2120 820" role="img" aria-label="Track map. Tap a dot to throw a switch."
       onClick={onResize}>
       {paths.map((d, i) => <path key={i} d={d} />)}
       {[...NET.switches.keys()].map((id) => {

@@ -6,7 +6,7 @@
  */
 import type { StoreLike } from '../save/storage';
 
-export type TutorialTarget = 'reverser' | 'throttle' | 'trainBrake' | 'engineBrake' | 'switch' | null;
+export type TutorialTarget = 'reverser' | 'throttle' | 'trainBrake' | 'engineBrake' | 'switch' | 'map' | 'job' | null;
 
 export interface TutorialView {
   reverser: -1 | 0 | 1;
@@ -52,8 +52,20 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   },
   {
     title: 'Switches, cars and the horn',
-    text: 'Tap the ⇄ pill at the top (or a dot on the map) to switch tracks. Back slowly into cars to couple; tap ✂ under the levers to uncouple. Hold 📯 for the horn. Tap 🚂 to pick another engine from the shed. Tap ? any time to see these tips again.',
+    text: 'Tap the ⇄ pill at the top to change the switch ahead. Back slowly into cars to couple; tap ✂ under the levers to uncouple. Hold 📯 for the horn. Tap 🚂 to pick another engine from the shed.',
     target: 'switch',
+    done: null,
+  },
+  {
+    title: 'The big map',
+    text: 'Tap the little map to make it big. On the big map, tap a dot to throw that switch (green = straight through, gold = turned). Tap the map again to shrink it; 🗺 at the top hides it.',
+    target: 'map',
+    done: null,
+  },
+  {
+    title: 'Your job',
+    text: 'The pill at the top left is your switching job: which cars to move and where. Tap it for directions. Leave the cars standing there, uncoupled from your engine, and the next job comes up. Tap ? any time to see these tips again.',
+    target: 'job',
     done: null,
   },
 ];

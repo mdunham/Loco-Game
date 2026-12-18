@@ -28,6 +28,9 @@ describe('yard tutorial', () => {
     s = nextStep(s, v);
     expect(TUTORIAL_STEPS[s]!.done).toBeNull();
     expect(nextStep(s, v)).toBe(s);
+    // Then tap-through tips: switches, the big map, and the job pill last.
+    expect(TUTORIAL_STEPS.slice(s).map((t) => t.target)).toEqual(['switch', 'map', 'job']);
+    expect(TUTORIAL_STEPS.slice(s).every((t) => t.done === null)).toBe(true);
   });
 
   it('skips steps an experienced driver has already done', () => {
