@@ -1,3 +1,32 @@
+import { useEffect } from 'react';
+import { setMasterVolume } from '../audio/horns';
+import { useGame } from '../state/store';
+import { Line } from './Line';
+import { NewRun } from './NewRun';
+import { Saves } from './Saves';
+import { Title } from './Title';
+import { Yard } from './Yard';
+
 export function App() {
-  return <div className="screen">Loco is loading…</div>;
+  const screen = useGame((s) => s.screen);
+  const problems = useGame((s) => s.problems);
+  const go = useGame((s) => s.go);
+  const volume = useGame((s) => s.profile.settings.volume);
+  useEffect(() => setMasterVolume(volume), [volume]);
+
+  return (
+    <>
+      {problems.length > 0 && screen !== 'saves' && (
+        <div className="banner warn" role="alert">
+          Some saved data couldn't be read. Nothing was overwritten.{' '}
+          <button type="button" className="link" onClick={() => go('saves')}>Review it</button>
+        </div>
+      )}
+      {screen === 'title' && <Title />}
+      {screen === 'yard' && <Yard />}
+      {screen === 'newRun' && <NewRun />}
+      {screen === 'line' && <Line />}
+      {screen === 'saves' && <Saves />}
+    </>
+  );
 }
