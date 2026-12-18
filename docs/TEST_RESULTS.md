@@ -125,3 +125,23 @@ Built from 2bfca0e (gates above), zipped `dist/` with `.htaccess`, uploaded and 
 | All 14 recordings fetched after the first tap | Pass (all HTTP 200) and decoded |
 | The Yard with Road, Kettle and Bullet: recorded horns (loop + release), engine loops, chuffs, bell, clacks, squeal loops, brake release, coupling clank all played from recorded buffers | Pass |
 | Console or page errors | None |
+
+## 2026-12-18 (session 5): iPhone audio unlock and Yard tutorial, all observed in this session
+
+| Check | Result |
+|---|---|
+| `npm run typecheck` / `npm run lint` | Pass / Pass (0 problems) |
+| `npm test` | Pass: 12 files, 235 tests (adds `audioUnlock.test.ts`: resume on touchend, re-resume after "interrupted", playback session requested, no-op without Web Audio; `tutorial.test.ts`: step order, no rewind, skip-ahead for experienced drivers, finished flag with blocked storage) |
+| `npm run build` | Pass |
+| Headless Chromium, iPhone 13 emulation, fresh storage: tutorial shows "Pick a direction", then advances through brakes, power (train reached 5 mph), slow down, tips; "Got it" hides it and sets the flag; stays hidden after reload; `?` reopens it (skips to the first unfinished step) | Pass, no console or page errors. Screenshots: project files `loco-screens/tutorial-step1-phone.png`, `tutorial-step3-phone.png` |
+| Sound on a real iPhone | NOT TESTED (no device) |
+
+## 2026-12-18 (session 5b): redeploy of 9c2b08f to https://loco.consult-matt.com
+
+Deployed with the static-site-archive deploy (job succeeded 19:00:11Z); live HTML references the new bundle `index-97zVimpa.js`; the archive is no longer served.
+
+| Live check (headless Chromium) | Result |
+|---|---|
+| iPhone 13 emulation, fresh storage: tutorial runs all 5 steps, hides after "Got it", stays hidden after reload, `?` reopens it | Pass. Screenshot: project files `loco-screens/live-tutorial-phone.png` |
+| Recorded horns for Road, Kettle and Bullet, engine loops, chuffs, bell and clacks still play | Pass |
+| Console or page errors | None |

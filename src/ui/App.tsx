@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { setMasterVolume } from '../audio/horns';
+import { unlockAudio } from '../audio/context';
 import { preloadSamples } from '../audio/samples';
 import { useGame } from '../state/store';
 import { Line } from './Line';
@@ -15,15 +16,18 @@ export function App() {
   const go = useGame((s) => s.go);
   const volume = useGame((s) => s.profile.settings.volume);
   useEffect(() => setMasterVolume(volume), [volume]);
-  // Start fetching the recorded sounds on the first tap, so they're ready by the time
-  // a horn is pressed (browsers only allow audio after a gesture anyway).
+  // Unlock audio on every gesture (iPhone only counts the END of a touch as one, and
+  // re-suspends audio after calls or the lock screen), and start fetching the recorded
+  // sounds on the first, so they're ready by the time a horn is pressed.
   useEffect(() => {
-    const warm = () => void preloadSamples();
-    window.addEventListener('pointerdown', warm, { once: true });
-    window.addEventListener('keydown', warm, { once: true });
+    const onGesture = () => {
+      unlockAudio();
+      void preloadSamples();
+    };
+    const events = ['pointerup', 'touchend', 'click', 'keydown'] as const;
+    for (const e of events) window.addEventListener(e, onGesture, { passive: true });
     return () => {
-      window.removeEventListener('pointerdown', warm);
-      window.removeEventListener('keydown', warm);
+      for (const e of events) window.removeEventListener(e, onGesture);
     };
   }, []);
 

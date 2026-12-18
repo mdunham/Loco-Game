@@ -64,17 +64,102 @@ export function bus(): Bus | null {
   return { ac: ctx, out: master!, echo: echo! };
 }
 
-/** Mobile browsers start audio suspended until a gesture; resume on the first one. */
+/**
+ * Mobile browsers start audio suspended and only let a page start it from a
+ * real user activation. On iPhone a touch's pointerdown is NOT one (only
+ * pointerup/touchend/click are), so resume on every kind of gesture, and keep
+ * listening: iOS suspends ("interrupted") again after calls, Siri or the lock
+ * screen.
+ */
+const GESTURES = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const;
+let primed = false;
+
 function installUnlock(ac: AudioContext) {
-  const resume = () => {
-    if (ac.state !== 'running') void ac.resume().catch(() => {});
-  };
-  window.addEventListener('pointerdown', resume, { passive: true });
-  window.addEventListener('keydown', resume);
+  const resume = () => unlockAudio();
+  for (const g of GESTURES) window.addEventListener(g, resume, { passive: true, capture: true });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) void ac.suspend().catch(() => {});
-    else resume();
+    if (document.hidden) {
+      void ac.suspend().catch(() => {});
+      silentEl?.pause();
+    } else if (ac.state !== 'running') void ac.resume().catch(() => {});
   });
+}
+
+const isIOS = () =>
+  typeof navigator !== 'undefined' &&
+  (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+
+/** A short silent 8 kHz mono WAV, as a data URL. */
+function silentWav(): string {
+  const n = 800;
+  const bytes = new Uint8Array(44 + n);
+  const v = new DataView(bytes.buffer);
+  const str = (o: number, s: string) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  str(0, 'RIFF'); v.setUint32(4, 36 + n, true); str(8, 'WAVE'); str(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+  str(36, 'data'); v.setUint32(40, n, true);
+  bytes.fill(128, 44);
+  let bin = '';
+  bytes.forEach((b) => (bin += String.fromCharCode(b)));
+  return `data:audio/wav;base64,${btoa(bin)}`;
+}
+
+let silentEl: HTMLAudioElement | null = null;
+
+/**
+ * iPhone mutes Web Audio when the ring/silent switch is on, unless the page's
+ * audio session is "playback". Safari 16.4+ lets us say so directly; older iOS
+ * only switches category while an <audio> element is playing, so play a
+ * silent one in a loop.
+ */
+function preferPlaybackSession() {
+  const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+  if (session) {
+    if (session.type !== 'playback') {
+      try {
+        session.type = 'playback';
+      } catch {
+        /* not allowed here */
+      }
+    }
+    return;
+  }
+  if (!isIOS()) return;
+  if (!silentEl) {
+    silentEl = document.createElement('audio');
+    silentEl.src = silentWav();
+    silentEl.loop = true;
+    silentEl.setAttribute('playsinline', '');
+    silentEl.setAttribute('x-webkit-airplay', 'deny');
+  }
+  if (silentEl.paused) void silentEl.play().catch(() => {});
+}
+
+/**
+ * Call from a user gesture: creates the audio graph if needed, resumes it,
+ * switches iOS to the playback session and plays one silent sample (older iOS
+ * needs a sound started inside the gesture before anything is heard).
+ */
+export function unlockAudio() {
+  const b = bus();
+  if (!b) return;
+  const { ac } = b;
+  preferPlaybackSession();
+  if (ac.state !== 'running') void ac.resume().catch(() => {});
+  if (!primed) {
+    primed = true;
+    const src = ac.createBufferSource();
+    src.buffer = ac.createBuffer(1, 1, ac.sampleRate);
+    src.connect(ac.destination);
+    src.start(0);
+  }
+}
+
+/** For the settings screen and diagnostics. */
+export function audioState(): AudioContextState | 'unavailable' | 'not-started' {
+  if (typeof window === 'undefined') return 'unavailable';
+  return ctx ? ctx.state : 'not-started';
 }
 
 /** One second of white noise, cached. */

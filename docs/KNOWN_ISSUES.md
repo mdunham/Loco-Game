@@ -15,3 +15,4 @@
 - Sandbox: switch stands/levers aren't drawn in 3D yet (switches are thrown from the HUD pill or the minimap).
 - Sandbox save isn't included in JSON export/import yet (export covers profile and run).
 - Haptics (`navigator.vibrate`) don't exist on iPhone Safari; levers still click audibly.
+- iPhone audio fix (gesture unlock, playback session, silent-switch workaround) is NOT TESTED on a real iPhone; headless Chromium with iPhone emulation only shows it runs without errors. Playback session pauses other apps' music while Loco makes sound.

@@ -16,9 +16,13 @@ export interface LeverStop {
  * listed top to bottom. onSelect may refuse a move by returning false.
  */
 export function Lever({
-  name, stops, index, onSelect, readout, color = 'brass', disabled = false,
+  name, hint, stops, index, onSelect, readout, color = 'brass', disabled = false, highlight = false,
 }: {
   name: string;
+  /** A short "what it does" line under the name. */
+  hint?: string;
+  /** Pulses the lever while the tutorial points at it. */
+  highlight?: boolean;
   stops: LeverStop[];
   index: number;
   onSelect: (index: number) => boolean | void;
@@ -63,7 +67,7 @@ export function Lever({
   const frac = stops.length > 1 ? index / (stops.length - 1) : 0;
   const stop = stops[index];
   return (
-    <div className={`lever lever-${color} ${disabled ? 'disabled' : ''}`}>
+    <div className={`lever lever-${color} ${disabled ? 'disabled' : ''} ${highlight ? 'coach' : ''}`}>
       <div className={`lever-readout ${stop?.tone ?? ''}`}>{readout}</div>
       <div
         ref={track}
@@ -96,7 +100,7 @@ export function Lever({
         ))}
         <div className="lever-handle" style={{ top: at(frac) }} aria-hidden="true"><b /></div>
       </div>
-      <div className="lever-name">{name}</div>
+      <div className="lever-name">{name}{hint && <small>{hint}</small>}</div>
     </div>
   );
 }
