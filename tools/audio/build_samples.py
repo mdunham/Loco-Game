@@ -38,6 +38,13 @@ SPECS = {
     'clack-2':      (455775, 11.58, 11.94, 'oneshot', dict(fade_in=0.003, fade_out=0.14, hp=60)),
     'couple-hard':  (723528, 0.22, 3.00, 'oneshot', dict(fade_in=0.004, fade_out=0.8, hp=30)),
     'couple-soft':  (675302, 3.70, 5.60, 'oneshot', dict(fade_in=0.004, fade_out=0.6, hp=30)),
+    # Ambience (added for crossings and scenery; loop lengths chosen so the loop is seamless).
+    # Crossing bell: the loop runs from just before one strike to just before the 7th after it
+    # (2.383 -> 5.057 s in the source, the steadiest stretch), so the rhythm survives the loop.
+    'crossing-bell': (457125, 1.963, 5.20, 'loop', dict(a=0.40, L=2.674, hp=500, kbps=64)),
+    'wind':          (675711, 30.00, 42.60, 'loop', dict(a=0.40, L=12.00, hp=40, kbps=48)),
+    'birds':         (456122, 2.00, 14.60, 'loop', dict(a=0.40, L=12.00, hp=250, kbps=48)),
+    'steam-idle':    (686062, 4.00, 15.60, 'loop', dict(a=0.40, L=11.00, hp=60, kbps=48)),
 }
 
 def load(path, t0, t1, hp=None, lp=None):
@@ -106,7 +113,7 @@ def main(src_dir, repo):
             body = y[a:a + L]
             g = min(10 ** (-16 / 20) / (np.sqrt(np.mean(body ** 2)) + 1e-9), 0.89 / (np.abs(y).max() + 1e-9))
             y = y * g
-        kbps = 80 if name.startswith(('horn', 'bell')) else 64
+        kbps = o.get('kbps') or (80 if name.startswith(('horn', 'bell')) else 64)
         size = write(name, y, out_dir, kbps)
         total += size
         entry['url'] = f'audio/{name}.mp3'

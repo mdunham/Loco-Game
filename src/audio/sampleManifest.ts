@@ -23,6 +23,10 @@ export const SAMPLES = {
   'clack-2': { url: "audio/clack-2.mp3" },
   'couple-hard': { url: "audio/couple-hard.mp3" },
   'couple-soft': { url: "audio/couple-soft.mp3" },
+  'crossing-bell': { loopStart: 0.4, loopEnd: 3.074, url: "audio/crossing-bell.mp3" },
+  'wind': { loopStart: 0.4, loopEnd: 12.4, url: "audio/wind.mp3" },
+  'birds': { loopStart: 0.4, loopEnd: 12.4, url: "audio/birds.mp3" },
+  'steam-idle': { loopStart: 0.4, loopEnd: 11.4, url: "audio/steam-idle.mp3" },
 } as const satisfies Record<string, SampleInfo>;
 
 export type SampleId = keyof typeof SAMPLES;

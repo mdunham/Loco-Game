@@ -5,7 +5,7 @@
 | Kettle, Road, Bullet models | Procedural (`src/render/trainRig.ts`) | In use | n/a (no Kenney archive supplied) |
 | Kenney train/nature kits | Not supplied | Missing | Procedural geometry |
 | Yard and Line scenery (track, ties, trees, rocks, buildings, mesas, trestle, river) | Procedural (`src/render/*World.ts`, `geom.ts`) | In use | n/a |
-| Recorded train sounds (14 clips, `public/audio/*.mp3`, 365 KB) | CC0 recordings from freesound.org, credits below; cut and encoded by `tools/audio/build_samples.py` | In use | The synthesized versions below, per clip, until it has decoded or if it fails to load |
+| Recorded train sounds (18 clips, `public/audio/*.mp3`, 605 KB) | CC0 recordings from freesound.org, credits below; cut and encoded by `tools/audio/build_samples.py` | In use | The synthesized versions below, per clip, until it has decoded or if it fails to load |
 | Horns (3) | Synthesized, Web Audio (`src/audio/horns.ts`) | Fallback | Silent if Web Audio is unavailable |
 | Train sounds (engine, chuffs, wheels, brakes, squeal, clanks, bell, lever clicks) | Synthesized, Web Audio (`src/audio/trainAudio.ts`) | Fallback, and still used for the turbo, exhaust roar, traction motors, inverter, rolling rumble, air pump and lever clicks | Silent if Web Audio is unavailable |
 | Freight cars (boxcar, hopper, tank, flat, caboose) | Procedural (`src/render/sandboxWorld.ts`) | In use | n/a |
@@ -33,6 +33,10 @@ Downloaded 2026-12-18 as freesound's high-quality MP3 previews, then trimmed, fi
 | `clack-1.mp3`, `clack-2.mp3` | Rail-joint clacks, per axle | [455775](https://freesound.org/people/kyles/sounds/455775/), kyles, "freight train pass fast short heavy rail track clacks.flac" | 9.80 s and 11.58 s, 0.36 s each |
 | `couple-hard.mp3` | Hard coupling, buffer stop | [723528](https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/723528/), serøutōnin--deprivəd, "A freight train violently shunting cars" | 0.22–3.0 s |
 | `couple-soft.mp3` | Gentle coupling, slack run-in | [675302](https://freesound.org/people/craigsmith/sounds/675302/), craigsmith, "S33-10 Freight train car bumps & couples; steam & bell noise.wav" | 3.7–5.6 s |
+| `crossing-bell.mp3` | Grade-crossing signal bell, loop of 7 strikes (not wired in yet) | [457125](https://freesound.org/people/mycompasstv/sounds/457125/), mycompasstv, "Railway Crossing Warning Bell / Signal" (Toronto, CP) | 1.963–5.2 s, high-passed 500 Hz, loop 2.363–5.037 s |
+| `wind.mp3` | Prairie wind ambience (not wired in yet) | [675711](https://freesound.org/people/craigsmith/sounds/675711/), craigsmith, "S21-18 Jim Cook's wind; bluster; prairie wind.wav" | 30.0–42.6 s, loop, 48 kbps |
+| `birds.mp3` | Birdsong ambience (not wired in yet) | [456122](https://freesound.org/people/BurghRecords/sounds/456122/), BurghRecords, "Birds Outdoors" | 2.0–14.6 s, high-passed 250 Hz, loop, 48 kbps |
+| `steam-idle.mp3` | Steam engine standing: hiss and simmer (not wired in yet) | [686062](https://freesound.org/people/relwin/sounds/686062/), relwin, "d_s480_idle.wav" (steam locomotive 480 idling) | 4.0–15.6 s, loop, 48 kbps |
 
 Rejected: freesound uploads described as synthesized (beepbox) or ripped from YouTube compilations, even where marked CC0. Wikimedia Commons search was rate-limiting during this session and wasn't needed.
 

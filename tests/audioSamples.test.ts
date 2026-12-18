@@ -20,7 +20,7 @@ describe('recorded sounds', () => {
       total += bytes;
     }
     expect(Object.keys(files).length).toBe(ids.length);
-    expect(total).toBeLessThan(600 * 1024);
+    expect(total).toBeLessThan(800 * 1024);
   });
 
   it('has sane loop and release points', () => {
