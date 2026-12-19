@@ -496,7 +496,7 @@ export function Sandbox() {
             if (mode === 'advanced') setDynTipSeen(false);
           }}>?</button>
         </div>
-        {ahead && swName && hud && (
+        {ahead && ahead.facing && swName && hud && (
           <SwitchCard node={ahead.node} distance={ahead.distance} facing={ahead.facing} fromLeg={ahead.fromLeg} setTo={swState} locked={hud.aheadLocked}
             coach={coach === 'switch'} onThrow={() => doThrow(ahead.node)} />
         )}
@@ -505,8 +505,8 @@ export function Sandbox() {
           const job = JOBS[hud.state.jobs.index % JOBS.length]!;
           const have = Math.min(job.count, jobProgress(NET, hud.state, job));
           return (
-            <button type="button" className={`overlay job-pill ${coach === 'job' ? 'coach' : ''}`} onClick={() => flash(`${describeJob(job)}: ${industryOf(job.industry).where}. Leave the cars standing there, uncoupled from your engine.`)}>
-              <span className="muted small">Job {hud.state.jobs.done + 1}</span> {describeJob(job)} <strong>{have}/{job.count}</strong>
+            <button type="button" className={`overlay job-pill ${coach === 'job' ? 'coach' : ''}`} aria-label={`Job ${hud.state.jobs.done + 1}: ${describeJob(job)}, ${have} of ${job.count} done. Tap for directions.`} onClick={() => flash(`${describeJob(job)}: ${industryOf(job.industry).where}. Leave the cars standing there, uncoupled from your engine.`)}>
+              <strong>{have}/{job.count}</strong> {shortJob(job)}
             </button>
           );
         })()}
@@ -535,7 +535,7 @@ export function Sandbox() {
         )}
         <div className="overlay horn-dock">
           <HornButton horn={horn} />
-          <button type="button" className="btn small" onClick={() => playHornPattern(horn, CROSSING_PATTERN)} title="Grade-crossing signal: long, long, short, long">Crossing ▬▬▪▬</button>
+          <button type="button" className="btn small" onClick={() => playHornPattern(horn, CROSSING_PATTERN)} title="Grade-crossing signal: long, long, short, long"aria-label="Crossing signal"><span className="wide-only">Crossing </span>▬▬▪▬</button>
         </div>
       </div>
 
@@ -558,7 +558,7 @@ export function Sandbox() {
             );
           })}
           <div className="cab-buttons">
-            <button type="button" className={`btn ${bell ? 'active' : ''}`} aria-pressed={bell} onClick={() => setBell((b) => !b)}>🔔 Bell</button>
+            <button type="button" className={`btn ${bell ? 'active' : ''}`} aria-pressed={bell} aria-label="Bell" onClick={() => setBell((b) => !b)}>🔔</button>
           </div>
         </div>
       ) : (
@@ -785,6 +785,12 @@ function Minimap({ state, ahead, onThrow, big, onResize, coach = false }: { stat
 }
 
 /** The next switch, drawn as a little track diagram: which way it's set, and a big target to change it. */
+/** One-line job label for the pill: "tank cars → Oil dock". */
+function shortJob(job: (typeof JOBS)[number]): string {
+  const name = describeJob(job).replace(/^Spot \d+ /, '');
+  return name.replace(/ at (the )?/, ' → ');
+}
+
 function SwitchCard({ node, distance, facing, fromLeg, setTo, locked, coach, onThrow }: {
   node: string; distance: number; facing: boolean; fromLeg: 0 | 1 | null; setTo: 0 | 1; locked: boolean; coach: boolean; onThrow: () => void;
 }) {
@@ -797,7 +803,7 @@ function SwitchCard({ node, distance, facing, fromLeg, setTo, locked, coach, onT
   const canThrow = facing && !locked;
   return (
     <div className={`overlay switch-ahead ${coach ? 'coach' : ''}`}>
-      <button type="button" className={`switch-card ${active ? 'rev' : 'norm'}`} disabled={!canThrow} onClick={onThrow}
+      <button type="button" className={`switch-card ${active ? 'rev' : 'norm'}`} disabled={!canThrow} onClick={onThrow} title={`${names.name}: set for ${names.legs[setTo]}`}
         aria-label={facing ? `Switch in ${Math.round(distance)} metres, set for ${names.legs[setTo]}. ${locked ? 'Locked under a train.' : `Tap to change to ${names.legs[other]}.`}` : `Trailing switch in ${Math.round(distance)} metres.`}>
         <svg viewBox="0 0 60 50" className="sw-diagram" aria-hidden="true">
           <path d={leg(other)} className="leg off" />
@@ -807,9 +813,9 @@ function SwitchCard({ node, distance, facing, fromLeg, setTo, locked, coach, onT
           <path d="M24,46 L30,40 L36,46" className="me-arrow" />
         </svg>
         <span className="sw-text">
-          <span className="muted small">{facing ? 'Switch' : 'Trailing switch'} in {Math.round(distance)} m · {names.name}</span>
-          <strong>{facing ? <>Set for: {names.legs[setTo]}</> : <>You come off {names.legs[fromLeg ?? 0]}</>}</strong>
-          <span className="small">{!facing ? 'It lines itself as you pass' : locked ? '🔒 Locked: a train is over it' : <>Tap ⇄ for <b>{names.legs[other]}</b></>}</span>
+          <span className="sw-dist">{Math.round(distance)} m</span>
+          <strong>{names.legs[setTo]}</strong>
+          {locked ? <span aria-hidden="true">🔒</span> : <span className="sw-flip" aria-hidden="true">⇄</span>}
         </span>
       </button>
     </div>

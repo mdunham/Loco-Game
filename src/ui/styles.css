@@ -151,22 +151,22 @@ input[type='range'] { width: 100%; accent-color: var(--brass); height: 32px; }
 .bars { display: flex; gap: 0.5rem; font-size: 0.7rem; color: var(--muted); }
 .bars span { display: flex; align-items: center; gap: 0.25rem; flex: 1; }
 .bars i { display: block; height: 6px; background: var(--rust); border-radius: 3px; min-width: 2px; }
-.overlay.switch-ahead { top: 4.6rem; left: 50%; transform: translateX(-50%); max-width: 92%; }
-.switch-card { display: flex; align-items: center; gap: 0.5rem; max-width: 100%; padding: 0.3rem 0.7rem 0.3rem 0.35rem; background: #1e140deb; color: var(--ink); border: 2px solid #8fc46a; border-radius: 14px; font: inherit; text-align: left; cursor: pointer; box-shadow: 0 2px 10px #0008; }
+.overlay.switch-ahead { top: 4.1rem; right: 0.5rem; max-width: 56%; }
+.switch-card { display: flex; align-items: center; gap: 0.35rem; max-width: 100%; padding: 0.15rem 0.6rem 0.15rem 0.2rem; background: #1e140dd9; color: var(--ink); border: 2px solid #8fc46a; border-radius: 999px; font: inherit; font-size: 0.85rem; text-align: left; cursor: pointer; box-shadow: 0 1px 6px #0007; }
 .switch-card.rev { border-color: #ffc23d; }
 .switch-card:disabled { cursor: default; opacity: 1; border-color: #6e6255; }
-.switch-card .sw-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
-.switch-card .sw-text > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.switch-card strong { font-size: 0.95rem; }
-.switch-card b { color: var(--brass); }
-.sw-diagram { width: 44px; height: 38px; flex: none; }
-.sw-diagram .leg { fill: none; stroke-width: 5; stroke-linecap: round; }
-.sw-diagram .leg.off { stroke: #5a4f45; stroke-dasharray: 3 4; }
+.switch-card .sw-text { display: flex; align-items: baseline; gap: 0.35rem; min-width: 0; white-space: nowrap; }
+.switch-card .sw-dist { color: var(--muted); font-size: 0.75rem; }
+.switch-card strong { overflow: hidden; text-overflow: ellipsis; }
+.switch-card .sw-flip { color: var(--brass); font-weight: 700; }
+.sw-diagram { width: 26px; height: 22px; flex: none; }
+.sw-diagram .leg { fill: none; stroke-width: 6; stroke-linecap: round; }
+.sw-diagram .leg.off { stroke: #6a5d50; stroke-dasharray: 3 5; }
 .switch-card.norm .sw-diagram .leg.on { stroke: #5fd35a; }
 .switch-card.rev .sw-diagram .leg.on { stroke: #ffc23d; }
 .switch-card:disabled .sw-diagram .leg.on { stroke: #bfe3ff; }
-.sw-diagram .x { fill: #ff4a3a; font-size: 12px; text-anchor: middle; font-weight: bold; }
-.sw-diagram .me-arrow { fill: none; stroke: #ef7a5a; stroke-width: 3; stroke-linecap: round; }
+.sw-diagram .x { fill: #ff4a3a; font-size: 14px; text-anchor: middle; font-weight: bold; }
+.sw-diagram .me-arrow { fill: none; stroke: #ef7a5a; stroke-width: 4; stroke-linecap: round; }
 .overlay.toast { bottom: 5.5rem; left: 50%; transform: translateX(-50%); background: #1e140de6; padding: 0.5rem 0.9rem; border-radius: var(--radius); max-width: 90%; text-align: center; }
 .overlay.horn-dock { right: 0.6rem; bottom: 0.6rem; display: flex; flex-direction: column; align-items: flex-end; gap: 0.4rem; }
 .overlay.horn-dock .btn.horn { min-width: 120px; min-height: 64px; font-size: 1.1rem; background: var(--rust); border-color: #e2704a; }
@@ -272,8 +272,8 @@ input[type='range'] { width: 100%; accent-color: var(--brass); height: 32px; }
 @media (max-width: 420px) { .overlay.tutorial { right: 10.1rem; left: 0.4rem; padding: 0.4rem 0.5rem; } .overlay.tutorial p { font-size: 0.78rem; } .overlay.tutorial .tut-head .small { font-size: 0.7rem; } }
 
 /* Switching job pill */
-.overlay.job-pill { top: 8.9rem; left: 0.5rem; max-width: min(78%, 22rem); background: #1e140dd9; color: var(--ink); border: 1px solid #8a6a40; border-radius: 999px; padding: 0.3rem 0.75rem; font: inherit; font-size: 0.8rem; text-align: left; cursor: pointer; }
-.overlay.job-pill strong { color: var(--brass); margin-left: 0.25rem; }
+.overlay.job-pill { top: 4.1rem; left: 0.5rem; max-width: min(42%, 20rem); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: #1e140dd9; color: var(--ink); border: 1px solid #8a6a40; border-radius: 999px; padding: 0.3rem 0.75rem; font: inherit; font-size: 0.8rem; text-align: left; cursor: pointer; }
+.overlay.job-pill strong { color: var(--brass); margin-right: 0.2rem; }
 /* The map lives bottom-left, so its tip moves up out of the way. */
 .overlay.tutorial.tut-top { bottom: auto; top: 0.4rem; right: 0.4rem; max-width: none; z-index: 4; } /* under the big map (z 5) once it opens */
 /* Load meter and traction-control light */
@@ -303,10 +303,11 @@ input[type='range'] { width: 100%; accent-color: var(--brass); height: 32px; }
 @media (prefers-reduced-motion: reduce) { .rain-fx { animation: none; opacity: 0.45; } }
 /* Simple controls: a direction toggle and big gas and brake pedals. */
 .simple-controls { align-items: stretch; }
-.simple-controls .dir-toggle { flex: 0 0 4.6rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1rem; font-weight: 700; }
-.simple-controls .dir-toggle .big { font-size: 1.6rem; line-height: 1; }
+.simple-controls .dir-toggle { flex: 0 0 3.6rem; min-height: 84px; padding: 0.2rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1rem; font-weight: 700; }
+.simple-controls .dir-toggle .big { font-size: 1.2rem; line-height: 1; }
+.simple-controls .cab-buttons .btn { min-width: 0; min-height: 84px; width: 3rem; padding: 0; font-size: 1.3rem; }
 .simple-controls small { display: block; font-size: 0.62rem; font-weight: 400; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
-.pedal { position: relative; overflow: hidden; flex: 1 1 0; min-height: 176px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 0.2rem; padding-bottom: 0.8rem; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.06em; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; border-radius: 14px; }
+.pedal { position: relative; overflow: hidden; flex: 1 1 0; min-width: 0; min-height: 84px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1rem; padding: 0.3rem; font-size: 1.15rem; font-weight: 800; letter-spacing: 0.06em; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; border-radius: 14px; }
 .pedal span, .pedal small { position: relative; }
 .pedal i { position: absolute; left: 0; right: 0; bottom: 0; transition: height 0.12s linear; }
 .pedal.gas { background: linear-gradient(#24452a, #16301b); border-color: #3f8a4c; }
@@ -318,3 +319,25 @@ input[type='range'] { width: 100%; accent-color: var(--brass); height: 32px; }
 .mode-pick .btn { text-align: left; }
 /* The dynamic-brake tip points both up (load meter) and down (throttle): full width, so it stays short and clear of the gauges. */
 .overlay.tutorial.tut-wide { right: 0.4rem; max-width: none; z-index: 4; }
+
+/* Phones: keep the 3D view clear. Small HUD, compact horn, one scrolling row under the controls. */
+@media (max-width: 899px) {
+  .overlay.top { gap: 0.3rem; padding: 0.35rem; padding-top: max(0.35rem, env(safe-area-inset-top)); }
+  .overlay.top .btn.small { min-height: 38px; min-width: 38px; padding: 0.2rem 0.45rem; }
+  .gauges { padding: 0.15rem 0.5rem; white-space: nowrap; overflow: hidden; }
+  .gauges .big { font-size: 1.3rem; }
+  .overlay.job-pill { font-size: 0.72rem; padding: 0.25rem 0.55rem; }
+  .overlay.horn-dock { gap: 0.3rem; right: 0.4rem; bottom: 0.4rem; }
+  .overlay.horn-dock .btn.horn { min-width: 76px; min-height: 46px; font-size: 0.9rem; padding: 0.2rem 0.5rem; }
+  .overlay.horn-dock .btn.small { font-size: 0.72rem; padding: 0.2rem 0.45rem; min-height: 32px; }
+  .overlay.minimap-wrap:not(.big) { width: min(36vw, 160px); left: 0.4rem; bottom: 0.4rem; }
+  .overlay.toast { bottom: 3.6rem; font-size: 0.8rem; padding: 0.35rem 0.7rem; }
+  .consist { flex-wrap: nowrap; overflow-x: auto; padding: 0.3rem 0.5rem; padding-bottom: max(0.3rem, env(safe-area-inset-bottom)); scrollbar-width: none; }
+  .consist::-webkit-scrollbar { display: none; }
+  .consist > * { flex: none; }
+  .consist .btn.small { min-height: 34px; padding: 0.15rem 0.55rem; font-size: 0.78rem; white-space: nowrap; }
+  .consist .chip { font-size: 0.72rem; }
+}
+@media (max-width: 380px) {
+  .gauges .muted.small, .gauges .amber.small { display: none; }
+}

@@ -11,6 +11,7 @@
 | World build (node, desktop CPU) | Scenery 280 ms / 87k triangles, track 158 ms / 271k triangles, split into 45 tiles in 75 ms. Before: 226 ms + 165 ms for 215k triangles in 2 always-drawn meshes |
 | Headless Chromium, iPhone 13 emulation | Yard loads with no page errors; switch card shows facing and trailing switches with the right-hand diagram; big map opens near the train with the blue route and set-leg stubs; 🔍 shows the whole railroad with all new places labelled |
 | Headless Chromium, 1280×800 | Switch stands render (gold/green targets) with arrows on the track; tapping the Coldwater junction stand threw it (toast "Coldwater junction: set for Main line", target and card turned green) |
+| Phone HUD fix (headless iPhone 13 and SE emulation) | 3D view height: iPhone 13 pedals 340 → 519 px, levers 309 → 396 px; iPhone SE pedals 244 → 423 px. Pills fit one row on SE (320 px) with ellipsis |
 | Real phone frame rate, sound, feel | NOT TESTED |
 
 ## 2026-12-18 (session 1), all observed in this session
