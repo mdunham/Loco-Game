@@ -341,3 +341,12 @@ input[type='range'] { width: 100%; accent-color: var(--brass); height: 32px; }
 @media (max-width: 380px) {
   .gauges .muted.small, .gauges .amber.small { display: none; }
 }
+
+/* Shared meters-driven counter on the title screen: an old mechanical odometer. */
+.odometer { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; padding: 0.7rem 0.6rem 0.6rem; border-radius: 12px; background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.12); }
+.odo-digits { display: flex; align-items: flex-end; gap: 3px; }
+.odo-digit { display: inline-block; min-width: 1.45rem; padding: 0.2rem 0.15rem; border-radius: 4px; font: 700 1.5rem/1.1 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; text-align: center; color: #f6f1e4; background: linear-gradient(#1b1b1b, #3a3a3a 50%, #1b1b1b); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 255, 255, 0.08); }
+.odo-unit { margin-left: 0.3rem; font-weight: 700; opacity: 0.8; }
+.odo-caption { margin: 0; font-size: 0.85rem; opacity: 0.85; text-align: center; }
+.odo-mine { margin: 0; font-size: 0.78rem; opacity: 0.65; }
+@media (max-width: 380px) { .odo-digit { min-width: 1.15rem; font-size: 1.2rem; } }

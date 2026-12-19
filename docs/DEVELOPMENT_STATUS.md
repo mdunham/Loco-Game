@@ -29,6 +29,7 @@ _Last updated: 2026-12-19, session 8 (joined-up railroad, switch UX; branch `mai
 
 ## Exact next task
 
+- Title screen (2026-12-19): story mode hidden, "Play now" opens The Yard, a shared meters-driven odometer sits where the story button was (D-34). Counter endpoint `public/api/meters.php`, data in `domains/consult-matt.com/loco-data/meters.json`. To bring story mode back set `SHOW_STORY = true` in Title.tsx.
 0. Owner to confirm the laptop sound no longer glitches. If it still does, note the browser and what was happening (horn, long train, rain); next suspects are main-thread work (HUD re-render at 10 Hz, minimap route) and the limiter in context.ts.
 1. Owner to drive Big Iron with the coal train (mine junction is the switch just west of Ember Tank; the train sits on the loaded track) and judge the feel and the diesel sound by ear. Tunables: `loadRate`, `dynamicBrake` and adhesion in `engines.ts`; FREE_SLACK, SLACK_PERIOD_* and SLACK_FELT in `physics.ts`; notch-set levels in `trainAudio.ts` (`level = 0.55 + load*0.25`).
 2. Owner to judge the ambience mix by ear (gains in `ambience.ts` updateWorld and `trainAudio.ts` updateLineside), and the storm look.

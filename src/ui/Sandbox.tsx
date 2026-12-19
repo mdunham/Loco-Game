@@ -24,6 +24,7 @@ import { EngineIcon, EngineShed } from './EngineShed';
 import { HornButton } from './HornButton';
 import { Lever, type LeverStop } from './Lever';
 import { LoadingScreen } from './LoadingScreen';
+import { FLUSH_EVERY, MeterCounter } from '../net/meters';
 import { DYN_TIP, DYN_TIP_KEY, markTutorialSeen, nextStep, stepsFor, tutorialSeen, type TutorialTarget } from './tutorial';
 import { loadControlMode, newPedals, saveControlMode, simpleControls, type ControlMode, type Pedals } from './simpleDrive';
 
@@ -209,6 +210,10 @@ export function Sandbox() {
     let axles: number[] = [];
     let lastSlackToast = 0;
     let lastSlip = false;
+    // Meters driven, for the shared counter on the title screen.
+    const meters = new MeterCounter();
+    let metersAcc = 0;
+    let flushT = 0;
     const frame = (now: number) => {
       const dt = Math.min((now - last) / 1000, 0.1);
       last = now;
@@ -226,6 +231,7 @@ export function Sandbox() {
       simRef.current = r.state;
       const t = playerTrain(r.state);
       speedRef.current = t.speed;
+      metersAcc += Math.abs(t.speed) * dt;
       if (r.events.coupled) {
         flash(r.events.coupled.hard ? `Hard coupling! ${r.events.coupled.cars} car(s) attached. Ease in slower.` : `Coupled ${r.events.coupled.cars} car(s).`);
         sound.current?.clank(r.events.coupled.hard ? 1 : 0.65, Math.min(4, r.events.coupled.cars));
@@ -323,12 +329,29 @@ export function Sandbox() {
       if (saveT > 3) {
         saveT = 0;
         save();
+        meters.add(metersAcc);
+        metersAcc = 0;
+        meters.persist();
+      }
+      flushT += dt;
+      if (flushT > FLUSH_EVERY) {
+        flushT = 0;
+        meters.add(metersAcc);
+        metersAcc = 0;
+        void meters.flush();
       }
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
+    const leave = () => {
+      meters.add(metersAcc);
+      metersAcc = 0;
+      meters.close();
+    };
     const onHide = () => {
-      if (document.hidden) save();
+      if (!document.hidden) return;
+      save();
+      leave();
     };
     document.addEventListener('visibilitychange', onHide);
     window.addEventListener('pagehide', save);
@@ -337,6 +360,7 @@ export function Sandbox() {
       document.removeEventListener('visibilitychange', onHide);
       window.removeEventListener('pagehide', save);
       save();
+      leave();
     };
   }, [flash, save, store]);
 

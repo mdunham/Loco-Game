@@ -9,6 +9,7 @@
 - `parseImport` size limit counts characters, not bytes.
 - `validateRun` doesn't flag a non-null `pendingEvent`/`crisis` in the wrong phase (harmless; resolvers check the phase).
 - Mobile frame rate: NOT TESTED on real hardware.
+- Meters counter: someone determined could still inflate it from many IP addresses (each is capped at about 80 m/s of driving). Meters driven while offline wait in localStorage and are sent in 3,000 m batches on later drives, so a long offline session trickles in. If the counter ever needs resetting, edit `loco-data/meters.json` on the host.
 - Laptop sound glitches (2026-12-19): fixed by D-33 but NOT confirmed by ear. Desktop audio now runs with a larger output buffer, so horn and lever sounds start a few tens of ms later than before.
 - Recorded sounds were chosen from spectra and level analysis; the mix (relative volumes, engine pitch range) is NOT TESTED by ear in this environment. Tune the gains in `horns.ts` (HORN_SAMPLE_MIX) and `trainAudio.ts` if anything is too loud or quiet.
 - The Road uses one recorded engine (idle and running loops) pitched across notches, not a recording per notch; no CC0 per-notch EMD recordings were found (the ones on freesound are synthesized).

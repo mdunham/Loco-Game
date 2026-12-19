@@ -47,6 +47,12 @@
 - Weather button in The Yard (Clear, Rain, Storm): rain streaks over the view, overcast sky and closer fog, headlight on, lightning flashes ahead of the thunder (D-29).
 - Tutorial: one-time dynamic-brake and load-meter tip (pulses the throttle handle and the A meter; full-width card so it doesn't cover the meter), and a Simple-controls path (hold GAS, hold BRAKE, then the switch, map and job tips) replacing the simple help card.
 
+## 2026-12-19, session 8: meters-driven counter, story hidden
+
+- Owner: hide story mode, add a database entry tracking every meter driven by everyone like a visitor counter, show it where the story button was, and rename the sandbox button "Play now".
+- Probed the host first: PHP 8.3 runs on loco.consult-matt.com, no open_basedir, PHP can write beside public_html, REMOTE_ADDR is the real visitor (the CDN's X-Forwarded-For can be spoofed, so it isn't used), and the CDN marks PHP responses DYNAMIC.
+- Built `public/api/meters.php`, `src/net/meters.ts`, the odometer on the title screen, and counting in the Sandbox loop. Tested the endpoint under `php -S` (caps, rate limit, bad input, foreign Origin) and the whole loop in headless Chromium against it: a 30 s drive posted 356 m and the title showed 0000356.
+
 ## 2026-12-19, session 8: laptop sound glitches
 
 - Owner: the sound sometimes glitches in a laptop browser, "is it too much at once?"
