@@ -41,6 +41,27 @@ Downloaded 2026-12-18 as freesound's high-quality MP3 previews, then trimmed, fi
 | `birds.mp3` | Birdsong ambience | [456122](https://freesound.org/people/BurghRecords/sounds/456122/), BurghRecords, "Birds Outdoors" | 2.0–14.6 s, high-passed 250 Hz, loop, 48 kbps |
 | `steam-idle.mp3` | Steam engine standing: hiss and simmer | [686062](https://freesound.org/people/relwin/sounds/686062/), relwin, "d_s480_idle.wav" (steam locomotive 480 idling) | 4.0–15.6 s, loop, 48 kbps |
 
+### Diesel set (for the hyper-realistic diesel; loaded on demand)
+
+Marked `lazy` in `src/audio/sampleManifest.ts`: `preloadSamples()` skips them and the service worker doesn't precache them (`vite.config.ts` `globIgnores`), so they cost nothing until an engine calls `loadSamples(samplesWithPrefix('diesel-'))`. Once fetched they are cached for offline play (`loco-diesel-audio`). All 10 files: 576 KB on disk, mono 56 kbps (shutdown 48 kbps), high-passed 25 Hz.
+
+The notch clips all come from one take, so they share the same engine, microphone and room. They keep the recording's own relative loudness (a fixed +6.8 dB, not per-clip normalisation), so a mixer can crossfade between them without level jumps. Firing frequency measured from the spectrum; for an EMD 645 at 2 strokes and 16 cylinders that roughly maps to the notches below.
+
+| File | Used for | Source | Cut |
+|---|---|---|---|
+| `diesel-idle.mp3` | Idle (firing ~47 Hz) | [233344](https://freesound.org/people/Ornery/sounds/233344/), Ornery, "TrainIdle2.WAV" ("Diesel Locomotive cranking it up in the Oakland Rail Yards") | 56.0–66.4 s, loop |
+| `diesel-notch-low.mp3` | Notch 1–3 (~73 Hz) | same | 34.6–46.0 s, loop |
+| `diesel-notch-mid.mp3` | Notch 4–6 (~87 Hz) | same | 29.2–32.6 s, loop |
+| `diesel-notch-high.mp3` | Notch 7–8 (~120 Hz, turbo whine audible) | same | 7.9–12.3 s, loop |
+| `diesel-throttle-up.mp3` | Load-up from idle to full, turbo spooling | same | 0.0–8.0 s |
+| `diesel-throttle-down.mp3` | Unload from full, turbo whine falling (~3.4 to 2.8 kHz) | same | 24.4–34.6 s |
+| `diesel-settle-idle.mp3` | Last step down into idle | same | 51.0–56.6 s |
+| `diesel-start.mp3` | Engine start (crank, catch, run up) | [169940](https://freesound.org/people/JeffWojo/sounds/169940/), JeffWojo, "Generator StartUp, Run, Shutdown.wav" (400 kW Generac diesel generator) | 0.0–7.0 s |
+| `diesel-shutdown.mp3` | Shutdown and run-down | same | 56.5–68.0 s, 48 kbps |
+| `diesel-pass.mp3` | Heavy lead units roaring past (camera or lineside) | [399932](https://freesound.org/people/hvance513/sounds/399932/), hvance513, "BNSF_coal_train_2017-07-22.WAV" | 12.0–22.0 s |
+
+Stand-ins, stated plainly: freesound has no CC0 recording of a locomotive starting or shutting down, so start and shutdown use a large diesel generator. It is a smaller engine than a 3,000 hp prime mover, so the build can pitch it down a little (0.85–0.9 playbackRate) to fit. Not found under CC0: a clean dynamic-brake whine (keep the synthesized blower) and a notch-by-notch stationary test of a single loco.
+
 Rejected: freesound uploads described as synthesized (beepbox) or ripped from YouTube compilations, even where marked CC0. Wikimedia Commons search was rate-limiting during this session and wasn't needed.
 
 Licensing: all shipped assets are original procedural code, owner-supplied, or CC0 recordings listed above. The owner's portraits and key art must stay within this project and not be published elsewhere.

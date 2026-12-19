@@ -6,6 +6,8 @@ export interface SampleInfo {
   loopEnd?: number;
   /** Seconds; a horn's natural release, played on stop. */
   tailStart?: number;
+  /** Not fetched by preloadSamples(); load with loadSamples([...]). */
+  lazy?: boolean;
 }
 
 export const SAMPLES = {
@@ -27,6 +29,16 @@ export const SAMPLES = {
   'wind': { loopStart: 0.4, loopEnd: 12.4, url: "audio/wind.mp3" },
   'birds': { loopStart: 0.4, loopEnd: 12.4, url: "audio/birds.mp3" },
   'steam-idle': { loopStart: 0.4, loopEnd: 11.4, url: "audio/steam-idle.mp3" },
+  'diesel-idle': { loopStart: 0.4, loopEnd: 10.4, url: "audio/diesel-idle.mp3", lazy: true },
+  'diesel-notch-low': { loopStart: 0.4, loopEnd: 11.4, url: "audio/diesel-notch-low.mp3", lazy: true },
+  'diesel-notch-mid': { loopStart: 0.4, loopEnd: 3.4, url: "audio/diesel-notch-mid.mp3", lazy: true },
+  'diesel-notch-high': { loopStart: 0.4, loopEnd: 4.4, url: "audio/diesel-notch-high.mp3", lazy: true },
+  'diesel-throttle-up': { url: "audio/diesel-throttle-up.mp3", lazy: true },
+  'diesel-throttle-down': { url: "audio/diesel-throttle-down.mp3", lazy: true },
+  'diesel-settle-idle': { url: "audio/diesel-settle-idle.mp3", lazy: true },
+  'diesel-start': { url: "audio/diesel-start.mp3", lazy: true },
+  'diesel-shutdown': { url: "audio/diesel-shutdown.mp3", lazy: true },
+  'diesel-pass': { url: "audio/diesel-pass.mp3", lazy: true },
 } as const satisfies Record<string, SampleInfo>;
 
 export type SampleId = keyof typeof SAMPLES;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HORN_SAMPLES, startHorn, type HornId } from '../src/audio/horns';
-import { preloadSamples, sample, SAMPLES, type SampleId } from '../src/audio/samples';
+import { loadSamples, preloadSamples, sample, samplesWithPrefix, SAMPLES, type SampleId } from '../src/audio/samples';
 import { LOCOMOTIVES } from '../src/content/locomotives';
 
 const ids = Object.keys(SAMPLES) as SampleId[];
@@ -11,16 +11,20 @@ const bytesOf = (dataUrl: string) => Math.floor((dataUrl.length - dataUrl.indexO
 describe('recorded sounds', () => {
   it('ships every file the manifest names, each small enough for phones', () => {
     let total = 0;
+    let lazyTotal = 0;
     for (const id of ids) {
       const data = files[`../public/${SAMPLES[id].url}`];
       expect(data, id).toBeDefined();
       const bytes = bytesOf(data!);
       expect(bytes, id).toBeGreaterThan(2 * 1024);
       expect(bytes, id).toBeLessThan(80 * 1024);
-      total += bytes;
+      if ((SAMPLES[id] as { lazy?: boolean }).lazy) lazyTotal += bytes;
+      else total += bytes;
     }
     expect(Object.keys(files).length).toBe(ids.length);
+    // What every player downloads up front, and the on-demand diesel set.
     expect(total).toBeLessThan(800 * 1024);
+    expect(lazyTotal).toBeLessThan(900 * 1024);
   });
 
   it('has sane loop and release points', () => {
@@ -45,9 +49,18 @@ describe('recorded sounds', () => {
     expect(horns.size).toBe(Object.keys(LOCOMOTIVES).length);
   });
 
+  it('keeps the diesel set out of the up-front download', () => {
+    const lazy = ids.filter((id) => (SAMPLES[id] as { lazy?: boolean }).lazy);
+    expect(lazy.length).toBeGreaterThanOrEqual(8);
+    for (const id of lazy) expect(id.startsWith('diesel-'), id).toBe(true);
+    for (const id of samplesWithPrefix('diesel-')) expect(lazy, id).toContain(id);
+  });
+
   it('falls back quietly where Web Audio or the files are missing', async () => {
     await preloadSamples();
+    await loadSamples(['diesel-idle']);
     expect(sample('horn-road')).toBeNull();
+    expect(sample('diesel-idle')).toBeNull();
     const voice = startHorn('diesel-air');
     expect(() => voice.stop()).not.toThrow();
   });
