@@ -224,3 +224,12 @@ Deployed with the static-site-archive deploy (job succeeded 19:00:11Z); live HTM
 | Live endpoint | GET → `{"total":0}` with `Cache-Control: no-store`; POST m = -1 → 400; foreign Origin → 403 (no test meters were added to the live total) |
 | Live title, iPhone 13 emulation | "🚂 Play now", odometer 0000000, Saves & settings; story buttons hidden; no errors |
 | Host facts | PHP 8.3.38; deploys don't delete files they don't contain; `loco-data/` beside public_html is writable by PHP |
+
+## 2026-12-19 (session 8): share preview, deployed ce2b7e9
+
+| Check | Result |
+|---|---|
+| GitHub search for the owner's phone-made Open Graph change | Not found on any branch or PR; added fresh |
+| Live HTML fetched as `facebookexternalhit/1.1` | og:title, og:description, og:url, og:type, og:image (absolute https, 1200x630, jpeg), twitter:card summary_large_image all present |
+| Live `/art/og-image.jpg` | 200 image/jpeg, 1200x630 |
+| Facebook's own scrape | NOT TESTED (owner to press Scrape Again in the Sharing Debugger) |
