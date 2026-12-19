@@ -174,3 +174,15 @@ Deployed with the static-site-archive deploy (job succeeded 19:00:11Z); live HTM
 | Diesel recordings: all 10 `diesel-*.mp3` fetched (HTTP 200) when Big Iron is picked; start clip, all four notch loops, throttle-up and shutdown buffers started | Pass (instrumented `AudioBufferSourceNode.start`) |
 | How it sounds, real phone | NOT TESTED |
 | Simple controls: `npm test` 16 files / 275 tests (adds `simpleDrive.test.ts`); headless Chromium fresh storage: chooser shows (lever tutorial hidden), Simple → help card → hold GAS 8 s = 23 mph (power 8/8), direction change refused while moving, hold BRAKE stops the train and it stays held, direction then flips to REV, "Use cab levers" shows the levers with REV set, choice persists after leaving and re-entering | Pass, no console or page errors |
+
+## 2026-12-19 (session 8): ambience, weather, tutorial tips; deployed 704081d, all observed in this session
+
+| Check | Result |
+|---|---|
+| `npm run typecheck` / `npm run lint` | Pass / Pass (0 problems) |
+| `npm test` | Pass: 17 files, 279 tests (new: lazy sound sets kept out of the up-front download, weather preference, dynamic-brake tip, Simple-controls steps) |
+| `npm run build` | Pass; precache 36 entries, no diesel-* or amb-* files in it |
+| Loop seams (diesel and amb loops, 4 decoder offsets) | Wrap step below each clip's 99.9th-percentile sample step |
+| Deploy | Hostinger job 01a28bae… succeeded 00:23:47Z; live bundle `index-DggTrenq.js` matches the build; `amb-rain`, `diesel-idle`, `wind` served 200 audio/mpeg |
+| Live, iPhone 13 emulation | Mode chooser → Simple: gas and brake pedals coached, tips advance, flag set; weather Rain then Storm (rain overlay, pref saved); cab levers → dynamic-brake tip pulses the throttle and the A meter, Got it sets its flag; all 11 amb-* files fetched 200; no diesel files fetched for the Road; no console errors |
+| Live audio, storm preset, 15 s | Recorded rain loop, compressor loop and a thunderclap (10 s clip) started; NOT judged by ear |
