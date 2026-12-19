@@ -25,9 +25,11 @@ _Last updated: 2026-12-19, session 8 (joined-up railroad, switch UX; branch `mai
 - The Yard is now ~16 km with 35 switches and loops: East line, Cold storage, Ironworks (lumber mill, scrap yard, chemical plant), north line with Hollis classification yard and Northgate passenger station, west line past the power plant back into the wye, and the Summit cutoff (D-30). Gondolas, covered hoppers, reefers and coaches; 22 jobs. Sandbox save v4 with a v3 migration.
 - Switches: 3D switch stands you can tap, route arrows on the track, a switch card with a diagram, a blue route line and near-my-train zoom on the big map (D-31). Tutorial switch and map tips updated to match.
 - Tiled static geometry, instanced cars, raw-triangle ties (D-32).
+- Sound glitches on a laptop (owner report): parameter updates throttled to 30 Hz and sent only on change (`steer()` in context.ts), synth layers switched off once recordings replace them, rail clacks scheduled 50 ms ahead at the true crossing time with at most 10 at once, and a `playback` latency hint on mouse-and-keyboard devices (D-33). Owner to confirm by ear.
 
 ## Exact next task
 
+0. Owner to confirm the laptop sound no longer glitches. If it still does, note the browser and what was happening (horn, long train, rain); next suspects are main-thread work (HUD re-render at 10 Hz, minimap route) and the limiter in context.ts.
 1. Owner to drive Big Iron with the coal train (mine junction is the switch just west of Ember Tank; the train sits on the loaded track) and judge the feel and the diesel sound by ear. Tunables: `loadRate`, `dynamicBrake` and adhesion in `engines.ts`; FREE_SLACK, SLACK_PERIOD_* and SLACK_FELT in `physics.ts`; notch-set levels in `trainAudio.ts` (`level = 0.55 + load*0.25`).
 2. Owner to judge the ambience mix by ear (gains in `ambience.ts` updateWorld and `trainAudio.ts` updateLineside), and the storm look.
 3. A coal job (haul the loaded train to Coldwater, bring empties back), and `diesel-pass` as a lineside sound.

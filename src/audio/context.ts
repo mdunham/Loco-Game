@@ -30,7 +30,10 @@ export function bus(): Bus | null {
   const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctor) return null;
   if (!ctx) {
-    ctx = new Ctor();
+    // Laptops and desktops: ask for a roomier output buffer. Sound then starts a few tens of
+    // milliseconds later, but the audio thread has headroom for every loop, clack and horn at
+    // once instead of crackling when the page is busy. Phones keep the low-latency default.
+    ctx = desktopPointer() ? new Ctor({ latencyHint: 'playback' }) : new Ctor();
     master = ctx.createGain();
     master.gain.value = volume;
     const limiter = ctx.createDynamicsCompressor();
@@ -62,6 +65,29 @@ export function bus(): Bus | null {
   }
   if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
   return { ac: ctx, out: master!, echo: echo! };
+}
+
+function desktopPointer(): boolean {
+  try {
+    return window.matchMedia('(pointer: fine) and (hover: hover)').matches;
+  } catch {
+    return false;
+  }
+}
+
+const lastTarget = new WeakMap<AudioParam, number>();
+
+/**
+ * setTargetAtTime, but only when the target has really moved. Sound layers are
+ * steered from the animation frame; sending every parameter every frame (thousands
+ * of automation events a second) makes the browser's audio thread contend with the
+ * page for each parameter's event list, which is heard as crackles and dropouts.
+ */
+export function steer(param: AudioParam, value: number, now: number, tc: number) {
+  const last = lastTarget.get(param);
+  if (last !== undefined && Math.abs(value - last) <= Math.max(1e-3, Math.abs(last) * 0.004)) return;
+  lastTarget.set(param, value);
+  param.setTargetAtTime(value, now, tc);
 }
 
 /**

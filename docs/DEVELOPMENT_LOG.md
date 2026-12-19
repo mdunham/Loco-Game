@@ -47,6 +47,12 @@
 - Weather button in The Yard (Clear, Rain, Storm): rain streaks over the view, overcast sky and closer fog, headlight on, lightning flashes ahead of the thunder (D-29).
 - Tutorial: one-time dynamic-brake and load-meter tip (pulses the throttle handle and the A meter; full-width card so it doesn't cover the meter), and a Simple-controls path (hold GAS, hold BRAKE, then the switch, map and job tips) replacing the simple help card.
 
+## 2026-12-19, session 8: laptop sound glitches
+
+- Owner: the sound sometimes glitches in a laptop browser, "is it too much at once?"
+- Measured with an instrumented AudioContext in headless Chromium, light engine, 40 s drive to 57 mph: 540-690 setTargetAtTime calls a second at about 15 fps (so roughly 2,500 a second at 60 fps), with the synthesized engine, flange and brake-squeal oscillators still running silent under the recordings. Voices were not the problem (peak 5 one-shots).
+- Fix (D-33): `steer()` + 30 Hz steering, retire replaced synth layers, clack lookahead and voice cap, playback latency hint on desktop. Same drive afterwards: 165 calls a second while starting, falling to 8-40 at cruise. No console errors.
+
 ## 2026-12-19, session 8: joined-up railroad, readable switches
 
 - Owner: make switches more obvious, add longer track that connects back on itself, more cars and more yards.

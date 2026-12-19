@@ -15,7 +15,7 @@
  * TrainSound.update() is called every animation frame with the sim's state.
  */
 import { ENGINES, type EngineFamily, type EngineId } from '../content/engines';
-import { bus, cached, noise, playBuffer, type Bus } from './context';
+import { bus, cached, noise, playBuffer, steer, type Bus } from './context';
 import { loadSamples, loopSource, preloadSamples, sample, samplesWithPrefix } from './samples';
 import type { SampleId } from './sampleManifest';
 
@@ -41,6 +41,15 @@ export interface TrainSoundInput {
 }
 
 const JOINT = 11.9; // 39 ft jointed rail
+/**
+ * Rail clacks are scheduled this far ahead, at the moment each axle actually
+ * crossed its joint, so a slow or skipped animation frame doesn't bunch them up.
+ */
+const CLACK_LOOKAHEAD = 0.05;
+/** Most rail clacks sounding at once; a long train at speed would otherwise stack dozens. */
+const MAX_CLACKS = 10;
+/** Continuous layers (pitch, volume, filters) are steered at most this often. */
+const STEER_HZ = 30;
 const DRIVER_CIRCUMFERENCE = 4.4; // Kettle's 1.4 m drivers
 
 function clickBuffer(ac: AudioContext) {
@@ -138,6 +147,9 @@ export class TrainSound {
   private airHiss?: Loop & { bp: BiquadFilterNode };
   private travelled = 0;
   private lastAxleJoint: number[] = [];
+  /** When each sounding clack ends (audio clock). */
+  private clackEnds: number[] = [];
+  private steerT = 1;
   private lastTB = 0;
   private lastIndep = 0;
   private wasMoving = false;
@@ -204,7 +216,7 @@ export class TrainSound {
   /** Swaps in recorded loops as their files finish decoding. Cheap once all are built. */
   private adoptRecordings() {
     const { ac, out } = this.b;
-    if (this.family === 'diesel' && !this.recEngine) {
+    if (this.family === 'diesel' && !this.recEngine && !this.recNotch) {
       const idleBuf = sample('engine-idle');
       const runBuf = sample('engine-run');
       if (idleBuf && runBuf) {
@@ -217,7 +229,7 @@ export class TrainSound {
         this.loops.push(idle, run);
         this.recEngine = { idle, run, idleGain, runGain };
         // The synthesized prime mover steps aside; its exhaust roar and turbo stay as a load layer.
-        if (this.engineGain) this.engineGain.gain.setTargetAtTime(0, ac.currentTime, 0.2);
+        this.retireSynthEngine();
       }
     }
     if (this.notchSet && !this.recNotch) {
@@ -234,7 +246,12 @@ export class TrainSound {
           return src;
         });
         this.recNotch = { gains, srcs };
-        if (this.engineGain) this.engineGain.gain.setTargetAtTime(0, ac.currentTime, 0.2);
+        this.retireSynthEngine();
+        // The notch set replaces the two-loop recorded engine too.
+        if (this.recEngine) {
+          const { idle, run, idleGain, runGain } = this.recEngine;
+          this.retire([idle, run], [idleGain, runGain]);
+        }
       }
     }
     if (!this.recFlange) {
@@ -245,7 +262,8 @@ export class TrainSound {
         node.connect(gain).connect(out);
         this.loops.push(node);
         this.recFlange = { src: node, node, gain };
-        if (this.squeal) this.squeal.gain.gain.setTargetAtTime(0, ac.currentTime, 0.1);
+        if (this.squeal) this.retire([this.squeal.osc, this.squeal.osc2], [this.squeal.gain]);
+        this.squeal = undefined;
       }
     }
     if (!this.recBrake) {
@@ -256,7 +274,8 @@ export class TrainSound {
         node.connect(gain).connect(out);
         this.loops.push(node);
         this.recBrake = { src: node, node, gain };
-        if (this.brakeSqueal) this.brakeSqueal.gain.gain.setTargetAtTime(0, ac.currentTime, 0.1);
+        if (this.brakeSqueal) this.retire([this.brakeSqueal.osc], [this.brakeSqueal.gain]);
+        this.brakeSqueal = undefined;
       }
     }
     if (this.family === 'steam' && !this.recSteam) {
@@ -269,9 +288,39 @@ export class TrainSound {
         node.connect(gain).connect(out);
         this.loops.push(node);
         this.recSteam = { src: node, node, gain };
+        if (this.blower) this.retire([this.blower.src], [this.blower.gain]);
+        this.blower = undefined;
       }
     }
-    this.recDone = (this.family !== 'diesel' || !!this.recEngine) && (!this.notchSet || !!this.recNotch) && (this.family !== 'steam' || !!this.recSteam) && !!this.recFlange && !!this.recBrake;
+    this.recDone = (this.family !== 'diesel' || !!this.recEngine || !!this.recNotch) && (!this.notchSet || !!this.recNotch) && (this.family !== 'steam' || !!this.recSteam) && !!this.recFlange && !!this.recBrake;
+  }
+
+  /**
+   * Fades out and switches off layers the recordings have replaced, so the audio
+   * thread stops computing oscillators and filters that only ever play silence.
+   */
+  private retire(sources: AudioScheduledSourceNode[], gains: GainNode[]) {
+    const t = this.b.ac.currentTime;
+    for (const g of gains) {
+      g.gain.cancelScheduledValues(t);
+      g.gain.setTargetAtTime(0, t, 0.1);
+    }
+    for (const s of sources) {
+      try {
+        s.stop(t + 0.6);
+      } catch {
+        /* already stopped */
+      }
+      s.onended = () => s.disconnect();
+    }
+    this.loops = this.loops.filter((l) => !sources.includes(l));
+    window.setTimeout(() => gains.forEach((g) => g.disconnect()), 900);
+  }
+
+  private retireSynthEngine() {
+    if (!this.fire || !this.sub || !this.lope || !this.engineGain) return;
+    this.retire([this.fire, this.sub, this.lope], [this.engineGain]);
+    this.fire = this.sub = this.lope = this.engineLp = this.engineGain = undefined;
   }
 
   private gainNode(v = 0): GainNode {
@@ -440,14 +489,19 @@ export class TrainSound {
     const now = ac.currentTime;
     const v = Math.abs(p.speed);
     if (!this.recDone) this.adoptRecordings();
-    const set = (param: AudioParam, value: number, tc = 0.08) => param.setTargetAtTime(value, now, tc);
+    this.steerT += dt;
+    const steerNow = this.steerT >= 1 / STEER_HZ;
+    if (steerNow) this.steerT = 0;
+    const set = (param: AudioParam, value: number, tc = 0.08) => {
+      if (steerNow) steer(param, value, now, tc);
+    };
 
     // Rolling rumble.
     if (this.rumble) {
       set(this.rumble.gain.gain, v < 0.05 ? 0 : Math.min(0.2, 0.02 + v * 0.007));
       set(this.rumble.lp.frequency, 120 + v * 22);
     }
-    this.updateLineside(v, dt, now);
+    this.updateLineside(v, dt, now, set);
 
     // Rail joints: one click per axle per joint, quieter further back.
     this.travelled += p.speed * dt;
@@ -456,15 +510,22 @@ export class TrainSound {
     if (v > 0.3) {
       const synthClick = clickBuffer(ac);
       const clacks = [sample('clack-1'), sample('clack-2')].filter((c): c is AudioBuffer => c !== null);
+      this.clackEnds = this.clackEnds.filter((t) => t > now);
       axles.forEach((o, i) => {
-        const j = Math.floor((this.travelled - o) / JOINT);
-        if (j !== this.lastAxleJoint[i]) {
-          this.lastAxleJoint[i] = j;
-          const gain = Math.min(0.55, 0.08 + v * 0.02) / (1 + o / 18);
-          const rec = clacks.length ? clacks[Math.floor(Math.random() * clacks.length)]! : null;
-          const rate = (rec ? 0.85 : 0.9) + Math.random() * 0.2 + Math.min(v, 30) * 0.004;
-          playBuffer(this.b, rec ?? synthClick, { gain: rec ? gain * 0.9 : gain, rate, when: now + Math.random() * 0.01 });
-        }
+        const pos = this.travelled - o;
+        const j = Math.floor(pos / JOINT);
+        if (j === this.lastAxleJoint[i]) return;
+        this.lastAxleJoint[i] = j;
+        // How long ago the axle crossed the joint, so the click lands on time.
+        const past = p.speed >= 0 ? pos - j * JOINT : (j + 1) * JOINT - pos;
+        const when = now + CLACK_LOOKAHEAD - Math.min(CLACK_LOOKAHEAD, past / v);
+        if (this.clackEnds.length >= MAX_CLACKS) return;
+        const gain = Math.min(0.55, 0.08 + v * 0.02) / (1 + o / 18);
+        const rec = clacks.length ? clacks[Math.floor(Math.random() * clacks.length)]! : null;
+        const rate = (rec ? 0.85 : 0.9) + Math.random() * 0.2 + Math.min(v, 30) * 0.004;
+        const buf = rec ?? synthClick;
+        this.clackEnds.push(when + buf.duration / rate);
+        playBuffer(this.b, buf, { gain: rec ? gain * 0.9 : gain, rate, when });
       });
     } else {
       this.lastAxleJoint = axles.map((o) => Math.floor((this.travelled - o) / JOINT));
@@ -516,17 +577,20 @@ export class TrainSound {
 
     // Motive power.
     const notch = p.notch;
-    if (this.family === 'diesel' && this.fire && this.sub && this.engineLp && this.engineGain && this.lope) {
+    if (this.family === 'diesel') {
       const targetRpm = 0.35 + (notch / 8) * 0.65 + (p.slipping ? 0.05 : 0);
       const rate = targetRpm > this.rpm ? 0.13 : 0.2; // spools up slower than it drops
       this.rpm += Math.sign(targetRpm - this.rpm) * Math.min(Math.abs(targetRpm - this.rpm), rate * dt);
       // The sim's engine load (it builds up over seconds behind the throttle) drives the labouring layers.
       this.load = p.load ?? this.load + (notch / 8 - this.load) * Math.min(1, dt * 1.5);
       const fireHz = 240 * this.rpm * this.pitch; // 16 cylinders, two-stroke: 16 firings per rev
-      set(this.fire.frequency, fireHz, 0.05);
-      set(this.sub.frequency, fireHz / 2, 0.05);
-      set(this.lope.frequency, fireHz / 16, 0.05);
-      set(this.engineLp.frequency, 220 + fireHz * 1.2 + this.load * 500, 0.1);
+      if (this.fire && this.sub && this.lope && this.engineLp) {
+        // The synthesized prime mover, until the recordings arrive and it is switched off.
+        set(this.fire.frequency, fireHz, 0.05);
+        set(this.sub.frequency, fireHz / 2, 0.05);
+        set(this.lope.frequency, fireHz / 16, 0.05);
+        set(this.engineLp.frequency, 220 + fireHz * 1.2 + this.load * 500, 0.1);
+      }
       if (this.recNotch) {
         // Recorded notch set from one take: crossfade idle → low (1-3) → mid (4-6) → high (7-8)
         // along the engine's rpm, nudging each loop's pitch within its band.
@@ -544,10 +608,6 @@ export class TrainSound {
           set(g.gain, level * w, 0.15);
           set(this.recNotch!.srcs[i]!.playbackRate, Math.max(0.9, Math.min(1.12, 1 + (n - centres[i]!) * 0.025)), 0.2);
         });
-        if (this.recEngine) {
-          set(this.recEngine.idleGain.gain, 0, 0.2);
-          set(this.recEngine.runGain.gain, 0, 0.2);
-        }
         // Transitions: the turbo spooling up on a big throttle opening, winding down, then settling at idle.
         if (notch >= 3 && this.lastNotch === 0 && this.rpm < 0.5) this.oneShot('diesel-throttle-up', 0.32, 5);
         if (notch === 0 && this.lastNotch >= 5) this.oneShot('diesel-throttle-down', 0.3, 5);
@@ -567,11 +627,11 @@ export class TrainSound {
         set(this.recEngine.run.playbackRate, pitch / 1.25, 0.08);
         set(this.recEngine.idleGain.gain, level * Math.cos((w * Math.PI) / 2), 0.15);
         set(this.recEngine.runGain.gain, level * Math.sin((w * Math.PI) / 2) * 1.1, 0.15);
-      } else {
+      } else if (this.engineGain) {
         set(this.engineGain.gain, 0.12 + this.load * 0.14, 0.15);
       }
       if (this.exhaust) {
-        set(this.exhaust.gain.gain, (this.recEngine ? 0.5 : 1) * (0.03 + this.load * 0.16), 0.2);
+        set(this.exhaust.gain.gain, (this.recEngine || this.recNotch ? 0.5 : 1) * (0.03 + this.load * 0.16), 0.2);
         set(this.exhaust.bp.frequency, 180 + this.rpm * 260, 0.2);
       }
       if (this.turbo) {
@@ -689,12 +749,12 @@ export class TrainSound {
    * Wheel-and-rail roar that grows with speed, and the main reservoir
    * compressor cutting in and out while a diesel or electric stands.
    */
-  private updateLineside(v: number, dt: number, now: number) {
+  private updateLineside(v: number, dt: number, now: number, set: (param: AudioParam, value: number, tc?: number) => void) {
     this.recRoar ??= this.ambLoop('amb-rail-roar');
     if (this.recRoar) {
       const g = v < 1.2 ? 0 : Math.min(0.3, (v - 1.2) * 0.016);
-      this.recRoar.gain.gain.setTargetAtTime(g, now, 0.4);
-      this.recRoar.node.playbackRate.setTargetAtTime(0.78 + Math.min(v, 35) * 0.011, now, 0.5);
+      set(this.recRoar.gain.gain, g, 0.4);
+      set(this.recRoar.node.playbackRate, 0.78 + Math.min(v, 35) * 0.011, 0.5);
     }
     if (this.family === 'steam') return;
     this.recComp ??= this.ambLoop('amb-compressor');

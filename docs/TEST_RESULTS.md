@@ -200,3 +200,14 @@ Deployed with the static-site-archive deploy (job succeeded 19:00:11Z); live HTM
 | Deploy | Hostinger job 01a28bae… succeeded 00:23:47Z; live bundle `index-DggTrenq.js` matches the build; `amb-rain`, `diesel-idle`, `wind` served 200 audio/mpeg |
 | Live, iPhone 13 emulation | Mode chooser → Simple: gas and brake pedals coached, tips advance, flag set; weather Rain then Storm (rain overlay, pref saved); cab levers → dynamic-brake tip pulses the throttle and the A meter, Got it sets its flag; all 11 amb-* files fetched 200; no diesel files fetched for the Road; no console errors |
 | Live audio, storm preset, 15 s | Recorded rain loop, compressor loop and a thunderclap (10 s clip) started; NOT judged by ear |
+
+## 2026-12-19 (session 8): laptop sound glitch fix, all observed in this session
+
+| Check | Result |
+|---|---|
+| `npm run typecheck` / `npm run lint` | Pass / Pass (0 problems) |
+| `npm test` | Pass: 18 files, 288 tests (new: `audioSteer.test.ts`) |
+| `npm run build` | Pass |
+| Headless Chromium 1280x800, Simple mode, hold gas 40 s (0 → 57 mph), instrumented AudioContext | setTargetAtTime calls per second, before → after: 541 → 165 (first 5 s), 614 → 56 (15 s), 667 → 40 (25 s), 687 → 8 (40 s). One-shot voices peak 5 both times. No console or page errors |
+| Glitches by ear on a real laptop | NOT TESTED (owner to confirm) |
+

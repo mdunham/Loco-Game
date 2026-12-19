@@ -9,6 +9,7 @@
 - `parseImport` size limit counts characters, not bytes.
 - `validateRun` doesn't flag a non-null `pendingEvent`/`crisis` in the wrong phase (harmless; resolvers check the phase).
 - Mobile frame rate: NOT TESTED on real hardware.
+- Laptop sound glitches (2026-12-19): fixed by D-33 but NOT confirmed by ear. Desktop audio now runs with a larger output buffer, so horn and lever sounds start a few tens of ms later than before.
 - Recorded sounds were chosen from spectra and level analysis; the mix (relative volumes, engine pitch range) is NOT TESTED by ear in this environment. Tune the gains in `horns.ts` (HORN_SAMPLE_MIX) and `trainAudio.ts` if anything is too loud or quiet.
 - The Road uses one recorded engine (idle and running loops) pitched across notches, not a recording per notch; no CC0 per-notch EMD recordings were found (the ones on freesound are synthesized).
 - Bullet still uses synthesized traction motors and inverter whine; only its horn is recorded.

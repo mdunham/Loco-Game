@@ -9,7 +9,7 @@
  * distances from your engine to any working crossing and the nearest depot.
  */
 import type { TimeOfDay } from '../sim/sandbox/physics';
-import { bus, cached, noise, playBuffer, type Bus } from './context';
+import { bus, cached, noise, playBuffer, steer, type Bus } from './context';
 import { loadSamples, loopSource, preloadSamples, sample, samplesWithPrefix, type SampleId } from './samples';
 
 export type Weather = 'clear' | 'rain' | 'storm';
@@ -142,11 +142,11 @@ export class Ambience {
     const depot = this.adopt('amb-depot');
     if (depot) {
       const g = depotDist < 260 ? Math.min(0.42, 0.55 / (1 + depotDist / 45)) * (this.time === 'night' ? 0.6 : 1) : 0;
-      depot.gain.gain.setTargetAtTime(g, now, 0.8);
+      steer(depot.gain.gain, g, now, 0.8);
     }
     // Rain on the roof and the ballast; thunder in a storm, now and then in a shower.
     const rain = this.adopt('amb-rain');
-    if (rain) rain.gain.gain.setTargetAtTime(this.weather === 'storm' ? 0.62 : this.weather === 'rain' ? 0.42 : 0, now, 2.5);
+    if (rain) steer(rain.gain.gain, this.weather === 'storm' ? 0.62 : this.weather === 'rain' ? 0.42 : 0, now, 2.5);
     if (this.weather === 'clear') return;
     this.thunderT -= dt;
     if (this.thunderT <= 0) {
@@ -184,7 +184,7 @@ export class Ambience {
     // Birds by day (fewer at dusk): the recording if it has loaded, else synthesized chirps.
     const recBirds = this.adopt('birds');
     const wet = this.weather === 'clear' ? 1 : this.weather === 'rain' ? 0.25 : 0;
-    if (recBirds) recBirds.gain.gain.setTargetAtTime((this.time === 'day' ? 0.3 : this.time === 'dusk' ? 0.1 : 0) * wet, now, 1.5);
+    if (recBirds) steer(recBirds.gain.gain, (this.time === 'day' ? 0.3 : this.time === 'dusk' ? 0.1 : 0) * wet, now, 1.5);
     else if (this.time !== 'night' && wet > 0) {
       this.birdT -= dt;
       if (this.birdT <= 0) {
@@ -212,7 +212,7 @@ export class Ambience {
     const recBell = this.adopt('crossing-bell');
     if (recBell) {
       const g = nearest < 450 ? Math.min(0.8, 1 / (1 + nearest / 30)) : 0;
-      recBell.gain.gain.setTargetAtTime(g, now, g > 0 ? 0.05 : 0.25);
+      steer(recBell.gain.gain, g, now, g > 0 ? 0.05 : 0.25);
       return;
     }
     this.bellT -= dt;
