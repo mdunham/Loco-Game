@@ -30,6 +30,16 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,webp,glb,woff2,mp3}'],
+        // The diesel set loads on demand (lazy in the sample manifest), so it is
+        // not precached; once fetched it is kept for offline play.
+        globIgnores: ['**/audio/diesel-*.mp3'],
+        runtimeCaching: [
+          {
+            urlPattern: /\/audio\/diesel-[\w-]+\.mp3$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'loco-diesel-audio', expiration: { maxEntries: 40 } },
+          },
+        ],
         navigateFallback: '/index.html',
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },

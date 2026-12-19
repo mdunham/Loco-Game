@@ -44,16 +44,37 @@ async function loadOne(ac: BaseAudioContext, id: SampleId): Promise<void> {
   }
 }
 
+const isLazy = (id: SampleId) => (SAMPLES[id] as { lazy?: boolean }).lazy === true;
+const requested = new Set<SampleId>();
+
+function loadIds(ids: readonly SampleId[]): Promise<void> {
+  const b = bus();
+  if (!b || typeof fetch !== 'function') return Promise.resolve();
+  const todo = ids.filter((id) => !requested.has(id));
+  for (const id of todo) requested.add(id);
+  return Promise.all(todo.map((id) => loadOne(b.ac, id))).then(() => undefined);
+}
+
 /**
- * Starts loading every recording once (about 360 KB in all). Safe to call
- * often; returns when all files have loaded or failed.
+ * Starts loading every everyday recording once. Files marked lazy in the
+ * manifest (the big diesel set) are skipped; load those with loadSamples().
+ * Safe to call often; returns when the files have loaded or failed.
  */
 export function preloadSamples(): Promise<void> {
   if (started) return Promise.resolve();
-  const b = bus();
-  if (!b || typeof fetch !== 'function') return Promise.resolve();
+  if (!bus() || typeof fetch !== 'function') return Promise.resolve();
   started = true;
-  return Promise.all((Object.keys(SAMPLES) as SampleId[]).map((id) => loadOne(b.ac, id))).then(() => undefined);
+  return loadIds((Object.keys(SAMPLES) as SampleId[]).filter((id) => !isLazy(id)));
+}
+
+/** Loads the named recordings (lazy or not) once each, on demand. */
+export function loadSamples(ids: readonly SampleId[]): Promise<void> {
+  return loadIds(ids);
+}
+
+/** Every recording whose id starts with the prefix, e.g. 'diesel-'. */
+export function samplesWithPrefix(prefix: string): SampleId[] {
+  return (Object.keys(SAMPLES) as SampleId[]).filter((id) => id.startsWith(prefix));
 }
 
 /** A looping source over a sample's sustain region, started now. */
