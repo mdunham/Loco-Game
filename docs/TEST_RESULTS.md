@@ -209,5 +209,6 @@ Deployed with the static-site-archive deploy (job succeeded 19:00:11Z); live HTM
 | `npm test` | Pass: 18 files, 288 tests (new: `audioSteer.test.ts`) |
 | `npm run build` | Pass |
 | Headless Chromium 1280x800, Simple mode, hold gas 40 s (0 → 57 mph), instrumented AudioContext | setTargetAtTime calls per second, before → after: 541 → 165 (first 5 s), 614 → 56 (15 s), 667 → 40 (25 s), 687 → 8 (40 s). One-shot voices peak 5 both times. No console or page errors |
+| Deploy | Hostinger job 01a28cce… succeeded 05:38:11Z; live `index-CS2qw66V.js` matches the build; same 15 s drive on the live site: 169 → 56 calls/s, no console errors |
 | Glitches by ear on a real laptop | NOT TESTED (owner to confirm) |
 
