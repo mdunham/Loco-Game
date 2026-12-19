@@ -39,3 +39,4 @@
 ## 2026-12-19, session 7: Big Iron and heavy haul
 
 - Owner: "a hyper realistic diesel train, pull a lot". Added Big Iron (`buildHeavy`), the Black Ridge mine branch (M1 junction, loaded and empties tracks) with 16 loaded coal hoppers, and a physics pass for every engine (D-26). The HUD shows a load meter (amps, blue in dynamic), the trailing tonnage and a SLIP CTRL light; long runs of identical cars fold into one chip. Slack bumps clank down the train and shake the camera. Big Iron's sound uses the recorded diesel notch set from the sounds thread plus a synthesized dynamic-brake blower.
+- Simple controls (D-27): first-play chooser, pedals UI, car keys (W/S hold gas/brake, A/D direction), short help card; the lever tutorial only runs in cab-lever mode.

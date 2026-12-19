@@ -259,3 +259,18 @@ input[type='range'] { width: 100%; accent-color: var(--brass); height: 32px; }
 /* Levers with many stops (combined throttle and dynamic brake) use smaller tick labels. */
 .lever-quadrant:has(> .lever-tick:nth-of-type(11)) .lever-tick { font-size: 0.54rem; }
 .chip.run { cursor: pointer; border: 1px dashed #8a6a48; font-family: inherit; color: inherit; }
+/* Simple controls: a direction toggle and big gas and brake pedals. */
+.simple-controls { align-items: stretch; }
+.simple-controls .dir-toggle { flex: 0 0 4.6rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1rem; font-weight: 700; }
+.simple-controls .dir-toggle .big { font-size: 1.6rem; line-height: 1; }
+.simple-controls small { display: block; font-size: 0.62rem; font-weight: 400; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.pedal { position: relative; overflow: hidden; flex: 1 1 0; min-height: 176px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 0.2rem; padding-bottom: 0.8rem; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.06em; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; border-radius: 14px; }
+.pedal span, .pedal small { position: relative; }
+.pedal i { position: absolute; left: 0; right: 0; bottom: 0; transition: height 0.12s linear; }
+.pedal.gas { background: linear-gradient(#24452a, #16301b); border-color: #3f8a4c; }
+.pedal.gas i { background: #3f9a52aa; }
+.pedal.brake { background: linear-gradient(#4a1f1a, #33130f); border-color: #b3261e; }
+.pedal.brake i { background: #c8402eaa; }
+.pedal.active { transform: translateY(2px); box-shadow: inset 0 3px 8px #000a; }
+.mode-pick { display: flex; flex-direction: column; gap: 0.5rem; }
+.mode-pick .btn { text-align: left; }

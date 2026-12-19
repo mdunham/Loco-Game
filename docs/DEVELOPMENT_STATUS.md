@@ -22,7 +22,7 @@ _Last updated: 2026-12-19, session 7 (Big Iron heavy-haul diesel; branches `main
 ## Exact next task
 
 1. Owner to drive Big Iron with the coal train (mine junction is the switch just west of Ember Tank; the train sits on the loaded track) and judge the feel and the diesel sound by ear. Tunables: `loadRate`, `dynamicBrake` and adhesion in `engines.ts`; FREE_SLACK, SLACK_PERIOD_* and SLACK_FELT in `physics.ts`; notch-set levels in `trainAudio.ts` (`level = 0.55 + load*0.25`).
-2. Tutorial (owned by the tutorial thread): a tip for the dynamic-brake half of the throttle handle and the load meter.
+2. Tutorial (owned by the tutorial thread): a tip for the dynamic-brake half of the throttle handle and the load meter, and folding the simple-mode help card (Sandbox.tsx) into the tutorial for simple controls (`loco-controls-mode`).
 3. A coal job (haul the loaded train to Coldwater, bring empties back), and `diesel-pass` as a lineside sound.
 4. Sandbox polish: 3D switch stands, signals, include `loco-sandbox-v1` in export/import.
 
