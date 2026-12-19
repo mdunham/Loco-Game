@@ -28,6 +28,8 @@ export interface SandboxSceneProps {
   camera: CameraMode;
   reducedMotion: boolean;
   time: TimeOfDay;
+  /** Cosmetic weather: rain greys the sky, dims the sun and pulls the fog in. */
+  weather?: 'clear' | 'rain' | 'storm';
   /** Live engine state for exhaust, fans and ditch lights. */
   fxRef?: MutableRefObject<EngineFx>;
   /** Slack bumps: set to the bump's size; the cab and chase cameras shake and it decays. */
@@ -59,7 +61,21 @@ function pose(obj: THREE.Object3D, p: VehiclePlacement) {
   obj.rotation.copy(_e);
 }
 
-function World({ net, simRef, speedRef, locoKind, slipping, camera, reducedMotion, time, fxRef, joltRef }: SandboxSceneProps) {
+/** Overcast version of a time of day's lighting. */
+function wetLight(l: (typeof LIGHTING)[TimeOfDay], weather: 'clear' | 'rain' | 'storm'): (typeof LIGHTING)[TimeOfDay] {
+  if (weather === 'clear') return l;
+  const k = weather === 'storm' ? 0.7 : 0.5;
+  const grey = (c: string) => '#' + new THREE.Color(c).lerp(new THREE.Color('#5b6170'), k).multiplyScalar(weather === 'storm' ? 0.7 : 0.85).getHexString();
+  return {
+    ...l,
+    top: grey(l.top), horizon: grey(l.horizon), hemiSky: grey(l.hemiSky),
+    sunI: l.sunI * (weather === 'storm' ? 0.2 : 0.35), hemiI: l.hemiI * 0.8,
+    fog: [l.fog[0] * 0.4, l.fog[1] * (weather === 'storm' ? 0.45 : 0.6)],
+    head: Math.max(l.head, 40),
+  };
+}
+
+function World({ net, simRef, speedRef, locoKind, slipping, camera, reducedMotion, time, weather = 'clear', fxRef, joltRef }: SandboxSceneProps) {
   const material = useVertexColorMaterial();
   const height = useMemo(() => makeHeightFn(net), [net]);
   const scenery = useMemo(() => buildSandboxScenery(net, height), [net, height]);
@@ -77,7 +93,7 @@ function World({ net, simRef, speedRef, locoKind, slipping, camera, reducedMotio
   const cam = useRef({ init: false, pos: new THREE.Vector3(), look: new THREE.Vector3() });
   const orbitTarget = useRef<{ target: THREE.Vector3; update: () => void } | null>(null);
   const { camera: threeCam } = useThree();
-  const light = LIGHTING[time];
+  const light = useMemo(() => wetLight(LIGHTING[time], weather), [time, weather]);
   const headRef = useRef<THREE.SpotLight>(null);
   const headTarget = useMemo(() => new THREE.Object3D(), []);
   // Crossing lamps: two alternating sets per crossing.

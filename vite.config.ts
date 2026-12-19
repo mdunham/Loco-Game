@@ -30,14 +30,14 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,webp,glb,woff2,mp3}'],
-        // The diesel set loads on demand (lazy in the sample manifest), so it is
+        // The diesel set and the ambience load on demand (lazy in the sample manifest), so it is
         // not precached; once fetched it is kept for offline play.
-        globIgnores: ['**/audio/diesel-*.mp3'],
+        globIgnores: ['**/audio/diesel-*.mp3', '**/audio/amb-*.mp3'],
         runtimeCaching: [
           {
-            urlPattern: /\/audio\/diesel-[\w-]+\.mp3$/,
+            urlPattern: /\/audio\/(diesel|amb)-[\w-]+\.mp3$/,
             handler: 'CacheFirst',
-            options: { cacheName: 'loco-diesel-audio', expiration: { maxEntries: 40 } },
+            options: { cacheName: 'loco-diesel-audio', expiration: { maxEntries: 60 } },
           },
         ],
         navigateFallback: '/index.html',

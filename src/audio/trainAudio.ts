@@ -149,6 +149,12 @@ export class TrainSound {
   private recBrake?: Loop & { node: AudioBufferSourceNode };
   private recDone = false;
   private lastReleaseAt = -10;
+  // Recorded lineside layers from the ambience set (amb-*), once loaded.
+  private recRoar?: Loop & { node: AudioBufferSourceNode };
+  private recComp?: Loop & { node: AudioBufferSourceNode };
+  /** Compressor duty cycle at a stand: seconds until it next cuts in or out. */
+  private compT = 20 + Math.random() * 20;
+  private compOn = false;
 
   private family: EngineFamily;
   /** Engine sound pitch (1 = the recording). */
@@ -441,6 +447,7 @@ export class TrainSound {
       set(this.rumble.gain.gain, v < 0.05 ? 0 : Math.min(0.2, 0.02 + v * 0.007));
       set(this.rumble.lp.frequency, 120 + v * 22);
     }
+    this.updateLineside(v, dt, now);
 
     // Rail joints: one click per axle per joint, quieter further back.
     this.travelled += p.speed * dt;
@@ -665,6 +672,59 @@ export class TrainSound {
 
   private thump(gain: number) {
     playBuffer(this.b, clickBuffer(this.b.ac), { gain, rate: 0.6 });
+  }
+
+  /** Builds a recorded loop from the ambience set, silent, once it has decoded. */
+  private ambLoop(id: 'amb-rail-roar' | 'amb-compressor'): (Loop & { node: AudioBufferSourceNode }) | undefined {
+    const buf = sample(id);
+    if (!buf) return undefined;
+    const node = loopSource(this.b.ac, buf, id);
+    const gain = this.gainNode(0);
+    node.connect(gain).connect(this.b.out);
+    this.loops.push(node);
+    return { src: node, node, gain };
+  }
+
+  /**
+   * Wheel-and-rail roar that grows with speed, and the main reservoir
+   * compressor cutting in and out while a diesel or electric stands.
+   */
+  private updateLineside(v: number, dt: number, now: number) {
+    this.recRoar ??= this.ambLoop('amb-rail-roar');
+    if (this.recRoar) {
+      const g = v < 1.2 ? 0 : Math.min(0.3, (v - 1.2) * 0.016);
+      this.recRoar.gain.gain.setTargetAtTime(g, now, 0.4);
+      this.recRoar.node.playbackRate.setTargetAtTime(0.78 + Math.min(v, 35) * 0.011, now, 0.5);
+    }
+    if (this.family === 'steam') return;
+    this.recComp ??= this.ambLoop('amb-compressor');
+    if (!this.recComp) return;
+    this.compT -= dt;
+    const standing = v < 0.1;
+    if (this.compOn && (this.compT <= 0 || !standing)) {
+      // Governor cuts out: the motor runs down and the unloader blows off.
+      this.compOn = false;
+      this.compT = 35 + Math.random() * 40;
+      this.recComp.gain.gain.setTargetAtTime(0, now, 0.25);
+      const stop = sample('amb-compressor-stop');
+      if (stop && standing) playBuffer(this.b, stop, { gain: 0.16, rate: this.pitch });
+    } else if (!this.compOn && standing && this.compT <= 0) {
+      this.compOn = true;
+      this.compT = 9 + Math.random() * 9;
+      this.recComp.node.playbackRate.value = this.pitch;
+      this.recComp.gain.gain.setTargetAtTime(0.14, now, 0.6);
+    }
+  }
+
+  /** Slack running in or out down the train: a rolling slam, then coupler clanks. */
+  slack(severity: number, cars: number) {
+    const rec = sample('amb-slack');
+    if (rec) {
+      playBuffer(this.b, rec, { gain: Math.min(0.85, 0.2 + severity * 0.45), rate: 0.92 + Math.random() * 0.12, echo: 0.15 });
+      if (severity >= 0.6) this.clank(Math.min(1, 0.2 + severity * 0.4), Math.min(3, cars));
+      return;
+    }
+    this.clank(Math.min(1, 0.25 + severity * 0.5), Math.min(6, cars));
   }
 
   /** Coupler or slack clank. */

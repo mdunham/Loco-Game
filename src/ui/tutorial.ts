@@ -6,7 +6,7 @@
  */
 import type { StoreLike } from '../save/storage';
 
-export type TutorialTarget = 'reverser' | 'throttle' | 'trainBrake' | 'engineBrake' | 'switch' | 'map' | 'job' | null;
+export type TutorialTarget = 'reverser' | 'throttle' | 'trainBrake' | 'engineBrake' | 'switch' | 'map' | 'job' | 'dynamic' | null;
 
 export interface TutorialView {
   reverser: -1 | 0 | 1;
@@ -72,17 +72,29 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
 
 export const TUTORIAL_KEY = 'loco-yard-tutorial-done';
 
-export function tutorialSeen(store: StoreLike): boolean {
+/**
+ * One extra tip, shown the first time you drive an engine with a dynamic
+ * brake (after the main tips, or straight away if you've done them).
+ */
+export const DYN_TIP: TutorialStep = {
+  title: 'Dynamic brake and load meter',
+  text: 'This engine has a dynamic brake on the throttle handle. Drag it below IDLE to B1 to B4 (DB on the readout): the traction motors turn into generators and hold the train back, saving your air brakes on long grades. The load meter (A, by the speed) shows the amps; it turns blue and reads DB while braking. With a heavy train, open up a notch at a time and let the amps build, and set the dynamic brake one step at a time, so the slack doesn\'t slam.',
+  target: 'dynamic',
+  done: null,
+};
+export const DYN_TIP_KEY = 'loco-dyn-tip-done';
+
+export function tutorialSeen(store: StoreLike, key = TUTORIAL_KEY): boolean {
   try {
-    return store.getItem(TUTORIAL_KEY) === '1';
+    return store.getItem(key) === '1';
   } catch {
     return false;
   }
 }
 
-export function markTutorialSeen(store: StoreLike) {
+export function markTutorialSeen(store: StoreLike, key = TUTORIAL_KEY) {
   try {
-    store.setItem(TUTORIAL_KEY, '1');
+    store.setItem(key, '1');
   } catch {
     /* storage blocked: the tips just show again next time */
   }

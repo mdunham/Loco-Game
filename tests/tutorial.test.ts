@@ -48,3 +48,19 @@ describe('yard tutorial', () => {
     expect(() => markTutorialSeen(broken)).not.toThrow();
   });
 });
+
+describe('dynamic-brake tip', () => {
+  it('is a separate one-time tip with its own key that coaches the throttle and load meter', async () => {
+    const { DYN_TIP, DYN_TIP_KEY, TUTORIAL_KEY } = await import('../src/ui/tutorial');
+    expect(DYN_TIP.target).toBe('dynamic');
+    expect(DYN_TIP.done).toBeNull();
+    expect(DYN_TIP.text).toMatch(/B1 to B4/);
+    expect(DYN_TIP.text).toMatch(/load meter/i);
+    expect(DYN_TIP_KEY).not.toBe(TUTORIAL_KEY);
+    const mem = new Map<string, string>();
+    const store = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+    markTutorialSeen(store, DYN_TIP_KEY);
+    expect(tutorialSeen(store, DYN_TIP_KEY)).toBe(true);
+    expect(tutorialSeen(store)).toBe(false);
+  });
+});

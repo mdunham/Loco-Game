@@ -62,6 +62,18 @@ SPECS = {
     'diesel-shutdown':    (169940, 56.50, 68.00, 'oneshot', dict(fade_in=0.4, fade_out=0.8, hp=25, kbps=48, lazy=True)),
     # Heavy pass-by: BNSF coal train lead units roaring past (399932, CC0).
     'diesel-pass':        (399932, 12.00, 22.00, 'oneshot', dict(fade_in=1.0, fade_out=1.5, hp=25, kbps=56, lazy=True)),
+    # Ambience for The Yard (lazy: fetched by Ambience after the everyday set).
+    'amb-horn-far-1':     (846266, 0.00, 4.20, 'oneshot', dict(fade_in=0.05, fade_out=0.4, hp=150, kbps=48, lazy=True)),
+    'amb-horn-far-2':     (571073, 21.50, 33.00, 'oneshot', dict(fade_in=0.5, fade_out=1.0, hp=120, kbps=48, lazy=True)),
+    'amb-train-far':      (633133, 46.80, 58.00, 'oneshot', dict(fade_in=0.6, fade_out=2.0, hp=40, kbps=48, lazy=True)),
+    'amb-rail-roar':      (113998, 60.00, 72.60, 'loop', dict(a=0.40, L=12.00, hp=40, lp=4000, kbps=48, lazy=True)),
+    'amb-compressor':     (386139, 28.00, 39.60, 'loop', dict(a=0.40, L=11.00, hp=60, kbps=48, lazy=True)),
+    'amb-compressor-stop': (386139, 46.50, 54.50, 'oneshot', dict(fade_in=0.05, fade_out=1.0, hp=60, kbps=48, lazy=True)),
+    'amb-slack':          (453436, 53.40, 56.40, 'oneshot', dict(fade_in=0.03, fade_out=0.6, hp=40, kbps=56, lazy=True)),
+    'amb-rain':           (475215, 47.00, 59.60, 'loop', dict(a=0.40, L=12.00, hp=80, kbps=48, lazy=True)),
+    'amb-thunder-1':      (398166, 3.00, 13.00, 'oneshot', dict(fade_in=0.05, fade_out=1.5, hp=25, kbps=48, lazy=True)),
+    'amb-thunder-2':      (572443, 9.00, 17.00, 'oneshot', dict(fade_in=0.3, fade_out=1.5, hp=25, kbps=48, lazy=True)),
+    'amb-depot':          (420659, 100.00, 112.60, 'loop', dict(a=0.40, L=12.00, hp=60, kbps=48, lazy=True)),
 }
 
 def load(path, t0, t1, hp=None, lp=None):

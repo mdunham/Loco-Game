@@ -39,6 +39,17 @@ export const SAMPLES = {
   'diesel-start': { url: "audio/diesel-start.mp3", lazy: true },
   'diesel-shutdown': { url: "audio/diesel-shutdown.mp3", lazy: true },
   'diesel-pass': { url: "audio/diesel-pass.mp3", lazy: true },
+  'amb-horn-far-1': { url: "audio/amb-horn-far-1.mp3", lazy: true },
+  'amb-horn-far-2': { url: "audio/amb-horn-far-2.mp3", lazy: true },
+  'amb-train-far': { url: "audio/amb-train-far.mp3", lazy: true },
+  'amb-rail-roar': { loopStart: 0.4, loopEnd: 12.4, url: "audio/amb-rail-roar.mp3", lazy: true },
+  'amb-compressor': { loopStart: 0.4, loopEnd: 11.4, url: "audio/amb-compressor.mp3", lazy: true },
+  'amb-compressor-stop': { url: "audio/amb-compressor-stop.mp3", lazy: true },
+  'amb-slack': { url: "audio/amb-slack.mp3", lazy: true },
+  'amb-rain': { loopStart: 0.4, loopEnd: 12.4, url: "audio/amb-rain.mp3", lazy: true },
+  'amb-thunder-1': { url: "audio/amb-thunder-1.mp3", lazy: true },
+  'amb-thunder-2': { url: "audio/amb-thunder-2.mp3", lazy: true },
+  'amb-depot': { loopStart: 0.4, loopEnd: 12.4, url: "audio/amb-depot.mp3", lazy: true },
 } as const satisfies Record<string, SampleInfo>;
 
 export type SampleId = keyof typeof SAMPLES;

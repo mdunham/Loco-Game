@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CROSSING_PATTERN, hornSounding, playHornPattern } from '../audio/horns';
 import { Ambience } from '../audio/ambience';
+import { nextWeather, readWeather, WEATHER_LABEL, writeWeather, type Weather } from './weather';
 import { TrainSound } from '../audio/trainAudio';
 import { ENGINES, type EngineId } from '../content/engines';
 import { VEHICLES, isLoco } from '../content/rollingStock';
@@ -23,7 +24,7 @@ import { EngineIcon, EngineShed } from './EngineShed';
 import { HornButton } from './HornButton';
 import { Lever, type LeverStop } from './Lever';
 import { LoadingScreen } from './LoadingScreen';
-import { markTutorialSeen, nextStep, TUTORIAL_STEPS, tutorialSeen, type TutorialTarget } from './tutorial';
+import { DYN_TIP, DYN_TIP_KEY, markTutorialSeen, nextStep, TUTORIAL_STEPS, tutorialSeen, type TutorialTarget } from './tutorial';
 
 const SandboxScene = lazy(() => import('../render/SandboxScene').then((m) => ({ default: m.SandboxScene })));
 
@@ -60,6 +61,8 @@ const THROTTLE_STOPS: LeverStop[] = [...[8, 7, 6, 5, 4, 3, 2, 1].map((n): LeverS
 /** Engines with a dynamic brake get a combined handle: power up top, idle, then four dynamic-brake steps below. */
 const DYN_STEPS = 4;
 const THROTTLE_DB_STOPS: LeverStop[] = [...THROTTLE_STOPS, ...Array.from({ length: DYN_STEPS }, (_, i): LeverStop => ({ label: `B${i + 1}`, tone: 'brake' }))];
+/** Where the station sounds come from: Ember Tank's depot and the Coldwater team track (offsets from a track node, metres). */
+const DEPOT_SPOTS = [{ node: 'M2', dx: 0, dz: -13 }, { node: 'CE', dx: -30, dz: 5.5 }];
 const TB_VALUES = [0, 0.15, 0.3, 0.5, 0.75, 1];
 const TB_STOPS: LeverStop[] = [{ label: 'REL' }, { label: 'MIN' }, { label: '30' }, { label: '50' }, { label: '75' }, { label: 'FULL', tone: 'brake' }, { label: 'EMER', tone: 'danger' }];
 const IB_VALUES = [0, 0.25, 0.5, 0.75, 1];
@@ -106,6 +109,9 @@ export function Sandbox() {
   const [camera, setCamera] = useState<CameraMode>('chase');
   /** Map: hidden, small corner map, or a big one for throwing switches. */
   const [mapMode, setMapMode] = useState<'off' | 'small' | 'big'>('small');
+  const [weather, setWeather] = useState<Weather>(() => readWeather(store));
+  const [lightning, setLightning] = useState(0);
+  const weatherRef = useRef(weather);
   const cycleMap = useCallback(() => setMapMode((m) => (m === 'off' ? 'small' : m === 'small' ? 'big' : 'off')), []);
   const [toast, setToast] = useState<string | null>(initial.problem);
   const [hud, setHud] = useState<Hud | null>(null);
@@ -114,6 +120,7 @@ export function Sandbox() {
   /** Which folded run of identical cars is opened up in the consist strip. */
   const [openRun, setOpenRun] = useState<number | null>(null);
   const [tutStep, setTutStep] = useState<number | null>(() => (tutorialSeen(store) ? null : 0));
+  const [dynTipSeen, setDynTipSeen] = useState(() => tutorialSeen(store, DYN_TIP_KEY));
   const tutRef = useRef(tutStep);
   useEffect(() => {
     tutRef.current = tutStep;
@@ -139,6 +146,13 @@ export function Sandbox() {
   useEffect(() => {
     const a = Ambience.create(simRef.current.time);
     ambience.current = a;
+    if (a) {
+      a.setWeather(weatherRef.current);
+      a.onLightning = (k) => {
+        setLightning(k);
+        window.setTimeout(() => setLightning(0), 160);
+      };
+    }
     return () => {
       a?.dispose();
       if (ambience.current === a) ambience.current = null;
@@ -147,6 +161,11 @@ export function Sandbox() {
   useEffect(() => {
     ambience.current?.setTime(time);
   }, [time]);
+  useEffect(() => {
+    weatherRef.current = weather;
+    ambience.current?.setWeather(weather);
+    writeWeather(store, weather);
+  }, [weather, store]);
 
   useEffect(() => {
     controlsRef.current = controls;
@@ -178,6 +197,8 @@ export function Sandbox() {
     let axleKey = '';
     const spots = crossingSpots(NET);
     let heard = spots.map(() => ({ active: false, dist: Infinity }));
+    const depots = DEPOT_SPOTS.map((d) => NET.nodes.get(d.node)).flatMap((n, i) => (n ? [{ x: n.x + DEPOT_SPOTS[i]!.dx, z: n.z + DEPOT_SPOTS[i]!.dz }] : []));
+    let depotDist = Infinity;
     let axles: number[] = [];
     let lastSlackToast = 0;
     const frame = (now: number) => {
@@ -200,7 +221,7 @@ export function Sandbox() {
       const sl = r.events.slack;
       if (sl) {
         joltRef.current = Math.max(joltRef.current, sl.severity);
-        sound.current?.clank(Math.min(1, 0.25 + sl.severity * 0.5), Math.min(6, t.vehicles.length - 1));
+        sound.current?.slack(sl.severity, t.vehicles.length - 1);
         if (sl.severity >= 0.6 && now - lastSlackToast > 5000) {
           lastSlackToast = now;
           flash(sl.severity >= 1.2
@@ -230,7 +251,7 @@ export function Sandbox() {
         trainBrake: t.trainBrake, trainBrakeTarget: c.emergency ? 1 : c.trainBrake, indep: t.indepBrake,
         emergency: c.emergency, slipping: r.events.slipping, curvature, axles, load: t.load, dyn: t.dyn,
       }, dt);
-      ambience.current?.update(dt, heard);
+      ambience.current?.update(dt, heard, depotDist);
       hudT += dt;
       saveT += dt;
       if (hudT > 0.1) {
@@ -239,6 +260,7 @@ export function Sandbox() {
         const all = allPlacements(NET, r.state);
         const me = all.find((v) => isLoco(v.p.vehicle.kind) && t.vehicles.includes(v.p.vehicle));
         heard = spots.map((c) => ({ active: crossingActive(c, all), dist: me ? Math.hypot(me.p.x - c.x, me.p.z - c.z) : Infinity }));
+        depotDist = me ? Math.min(...depots.map((d) => Math.hypot(me.p.x - d.x, me.p.z - d.z))) : Infinity;
         // Jobs: done when the cars are spotted, standing and cut off from the engine.
         const jr = checkJobs(NET, simRef.current, simRef.current.jobs);
         if (jr.completed) {
@@ -361,12 +383,18 @@ export function Sandbox() {
     markTutorialSeen(store);
     setTutStep(null);
   }, [store]);
-  const step = tutStep === null ? null : TUTORIAL_STEPS[tutStep] ?? null;
+  const endDynTip = useCallback(() => {
+    markTutorialSeen(store, DYN_TIP_KEY);
+    setDynTipSeen(true);
+  }, [store]);
+  const loco = hud?.loco ?? playerLoco(initial.state);
+  const hasDyn = ENGINES[loco].drive.dynamicBrake > 0;
+  // The dynamic-brake tip waits for the main tips to finish, then shows once.
+  const showDynTip = tutStep === null && hasDyn && !dynTipSeen;
+  const step = tutStep === null ? (showDynTip ? DYN_TIP : null) : TUTORIAL_STEPS[tutStep] ?? null;
   const coach: TutorialTarget = step?.target ?? null;
 
-  const loco = hud?.loco ?? playerLoco(initial.state);
   const horn = ENGINES[loco].horn;
-  const hasDyn = ENGINES[loco].drive.dynamicBrake > 0;
   const dynIndex = Math.round(controls.dynamic * DYN_STEPS);
   const ahead = hud?.ahead ?? null;
   const swName = ahead ? SWITCH_NAMES[ahead.node] : null;
@@ -376,8 +404,10 @@ export function Sandbox() {
     <div className="screen sandbox">
       <div className="viewport">
         <Suspense fallback={<LoadingScreen />}>
-          <SandboxScene net={NET} simRef={simRef} speedRef={speedRef} locoKind={loco} slipping={hud?.slipping ?? false} camera={camera} reducedMotion={reducedMotion} time={time} />
+          <SandboxScene net={NET} simRef={simRef} speedRef={speedRef} locoKind={loco} slipping={hud?.slipping ?? false} camera={camera} reducedMotion={reducedMotion} time={time} weather={weather} />
         </Suspense>
+        {weather !== 'clear' && <div className={`rain-fx ${weather} ${reducedMotion ? 'still' : ''}`} aria-hidden="true" />}
+        {lightning > 0 && !reducedMotion && <div className="lightning-fx" style={{ opacity: 0.25 + lightning * 0.45 }} aria-hidden="true" />}
         <div className="overlay top">
           <button type="button" className="btn small" onClick={() => { save(); go('title'); }}>☰</button>
           <div className="gauges">
@@ -389,7 +419,7 @@ export function Sandbox() {
             <div className="bars">
               <span title="Train brake">TB<i style={{ width: `${(hud?.trainBrake ?? 0) * 100}%` }} /></span>
               <span title="Engine brake">EB<i style={{ width: `${(hud?.indepBrake ?? 0) * 100}%` }} /></span>
-              <span title={`Load meter: ${Math.round(Math.abs(hud?.amps ?? 0))} A${(hud?.amps ?? 0) < 0 ? ' dynamic braking' : ''}`} className={(hud?.amps ?? 0) < 0 ? 'dyn' : ''}>
+              <span title={`Load meter: ${Math.round(Math.abs(hud?.amps ?? 0))} A${(hud?.amps ?? 0) < 0 ? ' dynamic braking' : ''}`} className={`${(hud?.amps ?? 0) < 0 ? 'dyn' : ''} ${coach === 'dynamic' ? 'coach' : ''}`}>
                 {(hud?.amps ?? 0) < 0 ? 'DB' : 'A'}<i style={{ width: `${Math.min(100, (Math.abs(hud?.amps ?? 0) / ((hud?.amps ?? 0) < 0 ? 900 : 1500)) * 100)}%` }} />
               </span>
             </div>
@@ -397,7 +427,7 @@ export function Sandbox() {
           <button type="button" className="btn small" aria-label={`Camera: ${CAMERA_LABEL[camera]}`} onClick={() => setCamera((m) => CAMERAS[(CAMERAS.indexOf(m) + 1) % CAMERAS.length]!)}>🎥<span className="wide-only"> {CAMERA_LABEL[camera]}</span></button>
           <button type="button" className="btn small" aria-pressed={mapMode !== 'off'} aria-label="Map: small, big or hidden" onClick={cycleMap}>🗺</button>
           <button type="button" className="btn small shed-open" onClick={() => setShedOpen(true)} aria-label="Engine shed: change engine">🚂</button>
-          <button type="button" className="btn small" aria-label="How to drive" title="How to drive" onClick={() => setTutStep(0)}>?</button>
+          <button type="button" className="btn small" aria-label="How to drive" title="How to drive" onClick={() => { setTutStep(0); setDynTipSeen(false); }}>?</button>
         </div>
         {ahead && swName && (
           <div className={`overlay switch-ahead ${coach === 'switch' ? 'coach' : ''}`}>
@@ -419,18 +449,18 @@ export function Sandbox() {
           );
         })()}
         {toast && <div className="overlay toast" role="status">{toast}</div>}
-        {step && tutStep !== null && (
+        {step && (
           <div className={`overlay tutorial ${step.target === 'map' ? 'tut-top' : ''}`} role="dialog" aria-label="How to drive">
             <div className="tut-head">
-              <span className="muted small">Step {tutStep + 1} of {TUTORIAL_STEPS.length}</span>
-              <button type="button" className="link small" onClick={endTutorial}>Skip tips</button>
+              <span className="muted small">{tutStep !== null ? `Step ${tutStep + 1} of ${TUTORIAL_STEPS.length}` : 'New engine'}</span>
+              <button type="button" className="link small" onClick={tutStep !== null ? endTutorial : endDynTip}>Skip tips</button>
             </div>
             <strong>{step.title}</strong>
             <p>{step.text}</p>
-            {step.done === null && (tutStep < TUTORIAL_STEPS.length - 1
+            {step.done === null && (tutStep !== null && tutStep < TUTORIAL_STEPS.length - 1
               ? <button type="button" className="btn small primary" onClick={() => setTutStep(tutStep + 1)}>Next</button>
-              : <button type="button" className="btn small primary" onClick={endTutorial}>Got it</button>)}
-            {(step.target === 'reverser' || step.target === 'throttle' || step.target === 'trainBrake' || step.target === 'engineBrake') && <p className="tut-arrow" aria-hidden="true">▼ below ▼</p>}
+              : <button type="button" className="btn small primary" onClick={tutStep !== null ? endTutorial : endDynTip}>Got it</button>)}
+            {(step.target === 'reverser' || step.target === 'throttle' || step.target === 'trainBrake' || step.target === 'engineBrake' || step.target === 'dynamic') && <p className="tut-arrow" aria-hidden="true">▼ below ▼</p>}
           </div>
         )}
         <div className="overlay horn-dock">
@@ -452,7 +482,7 @@ export function Sandbox() {
             set({ reverser: r });
           }} />
         {hasDyn ? (
-          <Lever name="Throttle · Dyn" hint="▲ power ▼ brake" highlight={coach === 'throttle'} color="brass" stops={THROTTLE_DB_STOPS}
+          <Lever name="Throttle · Dyn" hint="▲ power ▼ brake" highlight={coach === 'throttle' || coach === 'dynamic'} color="brass" stops={THROTTLE_DB_STOPS}
             index={controls.dynamic > 0 ? 8 + dynIndex : 8 - controls.notch}
             readout={controls.dynamic > 0 ? `DB${dynIndex}` : controls.notch === 0 ? 'IDLE' : `N${controls.notch}`}
             onSelect={(i) => set(i <= 8 ? { notch: 8 - i, dynamic: 0 } : { notch: 0, dynamic: (i - 8) / DYN_STEPS })} />
@@ -533,6 +563,11 @@ export function Sandbox() {
             simRef.current = { ...simRef.current, time: next };
             flash(next === 'day' ? 'Daylight.' : next === 'dusk' ? 'Dusk: headlight on.' : 'Night: headlight on. Watch for the crossing lights.');
           }}>{time === 'day' ? '☀️ Day' : time === 'dusk' ? '🌅 Dusk' : '🌙 Night'}</button>
+          <button type="button" className="btn small" onClick={() => {
+            const next = nextWeather(weather);
+            setWeather(next);
+            flash(next === 'clear' ? 'The weather clears.' : next === 'rain' ? 'Rain coming in: headlight on.' : 'Storm! Thunder rolling across the prairie.');
+          }}>{WEATHER_LABEL[weather]}</button>
         </div>
       )}
       {shedOpen && (

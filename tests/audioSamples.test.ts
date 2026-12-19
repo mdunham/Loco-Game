@@ -24,7 +24,7 @@ describe('recorded sounds', () => {
     expect(Object.keys(files).length).toBe(ids.length);
     // What every player downloads up front, and the on-demand diesel set.
     expect(total).toBeLessThan(800 * 1024);
-    expect(lazyTotal).toBeLessThan(900 * 1024);
+    expect(lazyTotal).toBeLessThan(1500 * 1024);
   });
 
   it('has sane loop and release points', () => {
@@ -49,11 +49,11 @@ describe('recorded sounds', () => {
     expect(horns.size).toBe(Object.keys(LOCOMOTIVES).length);
   });
 
-  it('keeps the diesel set out of the up-front download', () => {
+  it('keeps the diesel set and the ambience out of the up-front download', () => {
     const lazy = ids.filter((id) => (SAMPLES[id] as { lazy?: boolean }).lazy);
     expect(lazy.length).toBeGreaterThanOrEqual(8);
-    for (const id of lazy) expect(id.startsWith('diesel-'), id).toBe(true);
-    for (const id of samplesWithPrefix('diesel-')) expect(lazy, id).toContain(id);
+    for (const id of lazy) expect(/^(diesel|amb)-/.test(id), id).toBe(true);
+    for (const id of [...samplesWithPrefix('diesel-'), ...samplesWithPrefix('amb-')]) expect(lazy, id).toContain(id);
   });
 
   it('falls back quietly where Web Audio or the files are missing', async () => {
