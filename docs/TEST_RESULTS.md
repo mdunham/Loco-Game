@@ -233,3 +233,9 @@ Deployed with the static-site-archive deploy (job succeeded 19:00:11Z); live HTM
 | Live HTML fetched as `facebookexternalhit/1.1` | og:title, og:description, og:url, og:type, og:image (absolute https, 1200x630, jpeg), twitter:card summary_large_image all present |
 | Live `/art/og-image.jpg` | 200 image/jpeg, 1200x630 |
 | Facebook's own scrape | NOT TESTED (owner to press Scrape Again in the Sharing Debugger) |
+
+## 2026-12-19 06:04Z: meters counter seeded
+
+| Check | Result |
+|---|---|
+| Owner asked to seed the total to 1,420 m | Live total was 0; a one-shot self-deleting script added 1,420 under the same lock (`"seeded":1420` recorded in meters.json). GET now `{"total":1420}`; title shows 0001420; script gone |
