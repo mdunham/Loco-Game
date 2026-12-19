@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CROSSING_PATTERN, playHornPattern } from '../audio/horns';
+import { CROSSING_PATTERN, hornSounding, playHornPattern } from '../audio/horns';
 import { Ambience } from '../audio/ambience';
 import { TrainSound } from '../audio/trainAudio';
 import { ENGINES, type EngineId } from '../content/engines';
@@ -9,6 +9,7 @@ import { allPlacements, crossingActive, crossingSpots } from '../sim/sandbox/cro
 import { checkJobs, describeJob, industryOf, jobProgress, JOBS } from '../sim/sandbox/jobs';
 import { SANDBOX_NET as NET, initialSandbox } from '../content/sandboxSetup';
 import type { CameraMode } from '../render/SandboxScene';
+import type { EngineFx } from '../render/trainRig';
 import { MPS_TO_MPH } from '../sim/drive';
 import { flip, locPose, switchAhead, type SwitchAhead } from '../sim/sandbox/network';
 import {
@@ -39,6 +40,12 @@ interface Hud {
   trainBrake: number;
   indepBrake: number;
   slipping: boolean;
+  /** AC traction control holding at the adhesion limit. */
+  creep: boolean;
+  /** Load meter, amps (negative while dynamic braking). */
+  amps: number;
+  /** Trailing tonnage behind (or ahead of) the engine, tonnes. */
+  tons: number;
   ahead: SwitchAhead | null;
   aheadLocked: boolean;
   stopped: boolean;
@@ -50,6 +57,9 @@ interface Hud {
 }
 
 const THROTTLE_STOPS: LeverStop[] = [...[8, 7, 6, 5, 4, 3, 2, 1].map((n): LeverStop => ({ label: String(n), tone: 'power' })), { label: 'IDLE' }];
+/** Engines with a dynamic brake get a combined handle: power up top, idle, then four dynamic-brake steps below. */
+const DYN_STEPS = 4;
+const THROTTLE_DB_STOPS: LeverStop[] = [...THROTTLE_STOPS, ...Array.from({ length: DYN_STEPS }, (_, i): LeverStop => ({ label: `B${i + 1}`, tone: 'brake' }))];
 const TB_VALUES = [0, 0.15, 0.3, 0.5, 0.75, 1];
 const TB_STOPS: LeverStop[] = [{ label: 'REL' }, { label: 'MIN' }, { label: '30' }, { label: '50' }, { label: '75' }, { label: 'FULL', tone: 'brake' }, { label: 'EMER', tone: 'danger' }];
 const IB_VALUES = [0, 0.25, 0.5, 0.75, 1];
@@ -69,6 +79,17 @@ function axleOffsets(kinds: string[]): number[] {
   return out;
 }
 
+/** Consecutive cars of the same kind, so a long unit train shows as one chip. */
+function groupConsist(consist: { id: number; kind: string }[]): { kind: string; start: number; count: number }[] {
+  const out: { kind: string; start: number; count: number }[] = [];
+  consist.forEach((v, i) => {
+    const last = out[out.length - 1];
+    if (last && last.kind === v.kind && !isLoco(v.kind as never)) last.count++;
+    else out.push({ kind: v.kind, start: i, count: 1 });
+  });
+  return out;
+}
+
 const CAMERAS: CameraMode[] = ['chase', 'cab', 'orbit'];
 const CAMERA_LABEL: Record<CameraMode, string> = { chase: 'Chase cam', cab: 'Cab view', orbit: 'Orbit (drag)' };
 
@@ -78,6 +99,8 @@ export function Sandbox() {
   const initial = useMemo(() => loadWorld(store), [store]);
   const simRef = useRef<SandboxState>(initial.state);
   const speedRef = useRef(0);
+  const fxRef = useRef<EngineFx>({ load: 0, dyn: 0, horn: false });
+  const joltRef = useRef(0);
   const [controls, setControls] = useState<Controls>(() => ({ ...initial.state.controls, emergency: false, sand: false }));
   const controlsRef = useRef(controls);
   const [camera, setCamera] = useState<CameraMode>('chase');
@@ -88,6 +111,8 @@ export function Sandbox() {
   const [hud, setHud] = useState<Hud | null>(null);
   const [bell, setBell] = useState(false);
   const [shedOpen, setShedOpen] = useState(false);
+  /** Which folded run of identical cars is opened up in the consist strip. */
+  const [openRun, setOpenRun] = useState<number | null>(null);
   const [tutStep, setTutStep] = useState<number | null>(() => (tutorialSeen(store) ? null : 0));
   const tutRef = useRef(tutStep);
   useEffect(() => {
@@ -154,6 +179,7 @@ export function Sandbox() {
     const spots = crossingSpots(NET);
     let heard = spots.map(() => ({ active: false, dist: Infinity }));
     let axles: number[] = [];
+    let lastSlackToast = 0;
     const frame = (now: number) => {
       const dt = Math.min((now - last) / 1000, 0.1);
       last = now;
@@ -168,6 +194,21 @@ export function Sandbox() {
       if (r.events.bufferHit) {
         flash('Bump! End of track.');
         sound.current?.clank(1, 2);
+      }
+      fxRef.current = { load: t.load, dyn: t.dyn, horn: hornSounding() };
+      // Slack running in or out: a ripple of clanks down the train, a jolt in the cab.
+      const sl = r.events.slack;
+      if (sl) {
+        joltRef.current = Math.max(joltRef.current, sl.severity);
+        sound.current?.clank(Math.min(1, 0.25 + sl.severity * 0.5), Math.min(6, t.vehicles.length - 1));
+        if (sl.severity >= 0.6 && now - lastSlackToast > 5000) {
+          lastSlackToast = now;
+          flash(sl.severity >= 1.2
+            ? 'Rough handling! A run like that can break a knuckle.'
+            : sl.kind === 'run-in'
+              ? 'Slack ran in hard. Bunch it gently: ease the dynamic brake on a step at a time.'
+              : 'Slack ran out hard. Stretch it gently: open the throttle a notch at a time.');
+        }
       }
       // Track curvature under the engine, for flange squeal.
       const h = locPose(NET, t.front).heading;
@@ -187,7 +228,7 @@ export function Sandbox() {
       sound.current?.update({
         loco: playerLoco(r.state), notch: c.reverser === 0 ? 0 : c.notch, speed: t.speed,
         trainBrake: t.trainBrake, trainBrakeTarget: c.emergency ? 1 : c.trainBrake, indep: t.indepBrake,
-        emergency: c.emergency, slipping: r.events.slipping, curvature, axles,
+        emergency: c.emergency, slipping: r.events.slipping, curvature, axles, load: t.load, dyn: t.dyn,
       }, dt);
       ambience.current?.update(dt, heard);
       hudT += dt;
@@ -215,6 +256,9 @@ export function Sandbox() {
           trainBrake: t.trainBrake,
           indepBrake: t.indepBrake,
           slipping: r.events.slipping,
+          creep: !!r.events.creep,
+          amps: r.events.amps ?? 0,
+          tons: Math.round(t.vehicles.filter((v) => !isLoco(v.kind)).reduce((a, v) => a + VEHICLES[v.kind].mass, 0) / 1000),
           ahead,
           aheadLocked: ahead ? switchLocked(NET, r.state, ahead.node) : false,
           stopped: Math.abs(t.speed) < 0.05,
@@ -275,8 +319,14 @@ export function Sandbox() {
       if (e.target instanceof HTMLInputElement && e.target.type !== 'range') return;
       const c = controlsRef.current;
       switch (e.code) {
-        case 'KeyW': case 'ArrowUp': set({ notch: Math.min(8, c.notch + 1) }); break;
-        case 'KeyS': case 'ArrowDown': set({ notch: Math.max(0, c.notch - 1) }); break;
+        case 'KeyW': case 'ArrowUp':
+          if (c.dynamic > 0) set({ dynamic: Math.max(0, c.dynamic - 1 / DYN_STEPS) });
+          else set({ notch: Math.min(8, c.notch + 1) });
+          break;
+        case 'KeyS': case 'ArrowDown':
+          if (c.notch > 0) set({ notch: c.notch - 1 });
+          else if (ENGINES[playerLoco(simRef.current)].drive.dynamicBrake > 0) set({ dynamic: Math.min(1, c.dynamic + 1 / DYN_STEPS) });
+          break;
         case 'KeyD': set({ reverser: Math.min(1, c.reverser + 1) as Controls['reverser'] }); break;
         case 'KeyA': set({ reverser: Math.max(-1, c.reverser - 1) as Controls['reverser'] }); break;
         case 'BracketRight': set({ trainBrake: TB_VALUES[Math.min(TB_VALUES.length - 1, nearest(TB_VALUES, c.trainBrake) + 1)]! }); break;
@@ -316,6 +366,8 @@ export function Sandbox() {
 
   const loco = hud?.loco ?? playerLoco(initial.state);
   const horn = ENGINES[loco].horn;
+  const hasDyn = ENGINES[loco].drive.dynamicBrake > 0;
+  const dynIndex = Math.round(controls.dynamic * DYN_STEPS);
   const ahead = hud?.ahead ?? null;
   const swName = ahead ? SWITCH_NAMES[ahead.node] : null;
   const swState = ahead && hud ? (hud.state.switches[ahead.node] ?? 0) : 0;
@@ -332,9 +384,14 @@ export function Sandbox() {
             <span className="big">{Math.round(hud?.mph ?? 0)}</span> mph
             <span className="muted small"> · {hud ? `${hud.grade >= 0 ? '+' : ''}${hud.grade.toFixed(1)}%` : ''}</span>
             {hud?.slipping && <span className="warn small"> · WHEELSLIP</span>}
+            {hud?.creep && !hud.slipping && <span className="amber small" title="Traction control is holding the wheels at the limit of grip. Sand helps."> · SLIP CTRL</span>}
+            {hud && hud.tons > 0 && <span className="muted small"> · {hud.tons.toLocaleString()} t</span>}
             <div className="bars">
               <span title="Train brake">TB<i style={{ width: `${(hud?.trainBrake ?? 0) * 100}%` }} /></span>
               <span title="Engine brake">EB<i style={{ width: `${(hud?.indepBrake ?? 0) * 100}%` }} /></span>
+              <span title={`Load meter: ${Math.round(Math.abs(hud?.amps ?? 0))} A${(hud?.amps ?? 0) < 0 ? ' dynamic braking' : ''}`} className={(hud?.amps ?? 0) < 0 ? 'dyn' : ''}>
+                {(hud?.amps ?? 0) < 0 ? 'DB' : 'A'}<i style={{ width: `${Math.min(100, (Math.abs(hud?.amps ?? 0) / ((hud?.amps ?? 0) < 0 ? 900 : 1500)) * 100)}%` }} />
+              </span>
             </div>
           </div>
           <button type="button" className="btn small" aria-label={`Camera: ${CAMERA_LABEL[camera]}`} onClick={() => setCamera((m) => CAMERAS[(CAMERAS.indexOf(m) + 1) % CAMERAS.length]!)}>🎥<span className="wide-only"> {CAMERA_LABEL[camera]}</span></button>
@@ -394,9 +451,16 @@ export function Sandbox() {
             }
             set({ reverser: r });
           }} />
-        <Lever name="Throttle" hint="▲ more power" highlight={coach === 'throttle'} color="brass" stops={THROTTLE_STOPS} index={8 - controls.notch}
-          readout={controls.notch === 0 ? 'IDLE' : `N${controls.notch}`}
-          onSelect={(i) => set({ notch: 8 - i })} />
+        {hasDyn ? (
+          <Lever name="Throttle · Dyn" hint="▲ power ▼ brake" highlight={coach === 'throttle'} color="brass" stops={THROTTLE_DB_STOPS}
+            index={controls.dynamic > 0 ? 8 + dynIndex : 8 - controls.notch}
+            readout={controls.dynamic > 0 ? `DB${dynIndex}` : controls.notch === 0 ? 'IDLE' : `N${controls.notch}`}
+            onSelect={(i) => set(i <= 8 ? { notch: 8 - i, dynamic: 0 } : { notch: 0, dynamic: (i - 8) / DYN_STEPS })} />
+        ) : (
+          <Lever name="Throttle" hint="▲ more power" highlight={coach === 'throttle'} color="brass" stops={THROTTLE_STOPS} index={8 - controls.notch}
+            readout={controls.notch === 0 ? 'IDLE' : `N${controls.notch}`}
+            onSelect={(i) => set({ notch: 8 - i, dynamic: 0 })} />
+        )}
         <Lever name="Train brake" hint="▼ to stop" highlight={coach === 'trainBrake'} color="red" stops={TB_STOPS} index={controls.emergency ? 6 : nearest(TB_VALUES, controls.trainBrake)}
           readout={controls.emergency ? 'EMERG' : controls.trainBrake === 0 ? 'REL' : `${Math.round(controls.trainBrake * 100)}%`}
           onSelect={(i) => {
@@ -425,18 +489,35 @@ export function Sandbox() {
 
       {hud && (
         <div className="consist" aria-label="Your train">
-          {hud.consist.map((v, i) => (
-            <span key={v.id} className="consist-item">
-              {i > 0 && (
-                <button type="button" className="cut" disabled={!hud.stopped} title={hud.stopped ? 'Uncouple here' : 'Stop to uncouple'}
-                  onClick={() => {
-                    simRef.current = uncouple(NET, simRef.current, simRef.current.playerTrain, i - 1);
-                    flash('Uncoupled. The cars are on their handbrakes.');
-                  }}>✂</button>
-              )}
-              <span className={`chip ${isLoco(v.kind as never) ? 'loco' : ''}`}>{VEHICLES[v.kind as keyof typeof VEHICLES].name}</span>
-            </span>
-          ))}
+          {groupConsist(hud.consist).map((g) => {
+            const cut = (i: number) => i > 0 && (
+              <button type="button" className="cut" disabled={!hud.stopped} title={hud.stopped ? 'Uncouple here' : 'Stop to uncouple'}
+                onClick={() => {
+                  simRef.current = uncouple(NET, simRef.current, simRef.current.playerTrain, i - 1);
+                  flash('Uncoupled. The cars are on their handbrakes.');
+                }}>✂</button>
+            );
+            const name = VEHICLES[g.kind as keyof typeof VEHICLES].name;
+            // Long runs of the same car fold into one chip; tap it to open them up for uncoupling.
+            if (g.count > 3 && openRun !== g.start) {
+              return (
+                <span key={g.start} className="consist-item">
+                  {cut(g.start)}
+                  <button type="button" className="chip run" onClick={() => setOpenRun(g.start)} title="Show each car">{name} ×{g.count} ▸</button>
+                </span>
+              );
+            }
+            return Array.from({ length: g.count }, (_, k) => {
+              const i = g.start + k;
+              return (
+                <span key={hud.consist[i]!.id} className="consist-item">
+                  {cut(i)}
+                  <span className={`chip ${isLoco(g.kind as never) ? 'loco' : ''}`}>{name}</span>
+                </span>
+              );
+            });
+          })}
+          {openRun !== null && <button type="button" className="link small" onClick={() => setOpenRun(null)}>Fold cars</button>}
           <button type="button" className="btn small engine-pick" onClick={() => setShedOpen(true)}>
             <EngineIcon id={loco} /> {ENGINES[loco].name} · Change
           </button>
@@ -463,11 +544,13 @@ export function Sandbox() {
               return;
             }
             simRef.current = next;
+            // Engines without a dynamic brake can't hold the handle in braking.
+            if (ENGINES[id].drive.dynamicBrake === 0) set({ dynamic: 0 });
             setShedOpen(false);
             flash(`${ENGINES[id].name} is on your train.`);
           }} />
       )}
-      <p className="hint muted">Tap ⇄ to throw the switch ahead, or tap a switch on the map. Back slowly into cars to couple them; tap ✂ to uncouple. Drag the levers: throttle up for power, brake handles down to apply. Keys: W/S throttle, A/D reverser, [ ] train brake, ; ' engine brake, Space horn, B bell, X sand, E emergency, C camera.</p>
+      <p className="hint muted">Tap ⇄ to throw the switch ahead, or tap a switch on the map. Back slowly into cars to couple them; tap ✂ to uncouple. Drag the levers: throttle up for power, brake handles down to apply. Keys: W/S throttle (S past idle sets the dynamic brake on engines that have one), A/D reverser, [ ] train brake, ; ' engine brake, Space horn, B bell, X sand, E emergency, C camera.</p>
     </div>
   );
 }

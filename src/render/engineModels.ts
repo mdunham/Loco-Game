@@ -19,6 +19,12 @@ export interface TrainSpec {
   /** Smoke emitter (steam only). */
   stack: THREE.Vector3 | null;
   length: number;
+  /** Diesel exhaust outlets: smoke that follows the engine's load. */
+  exhaust?: THREE.Vector3[];
+  /** Roof fans that spin up with load (radiator and dynamic-brake fans). */
+  fans?: { x: number; y: number; z: number; r: number }[];
+  /** Lamps drawn bright: headlights and number boards, and ditch lights that flash with the horn. */
+  lamps?: { heads: THREE.BufferGeometry; ditchL: THREE.BufferGeometry; ditchR: THREE.BufferGeometry };
 }
 
 type Colors = { body: string; trim: string; cab: string };
@@ -29,6 +35,7 @@ const GLASS = '#18202a';
 const BRASS = '#c9a24a';
 const LAMP = '#ffe7a3';
 const RAIL = '#d8d0b8';
+const SAFETY = '#e8c547';
 
 function handrails(b: MeshBuilder, x0: number, x1: number, halfWidth: number, y = 2.05) {
   for (const z of [-halfWidth, halfWidth]) {
@@ -135,6 +142,7 @@ export function buildSwitcher(c: Colors): TrainSpec {
     axles: [-4.8, -3.0, 3.0, 4.8].map((x) => ({ x, r: 0.5, driven: true })),
     stack: null,
     length: 13.0,
+    exhaust: [new THREE.Vector3(3.2, 4.35, 0)],
   };
 }
 
@@ -206,6 +214,7 @@ export function buildHauler(c: Colors): TrainSpec {
     axles: [-9.1, -7.5, -5.9, 2.4, 4.0, 5.6].map((x) => ({ x, r: 0.52, driven: true })),
     stack: null,
     length: 22.5,
+    exhaust: [new THREE.Vector3(-5.6, 4.5, 0), new THREE.Vector3(-4.9, 4.5, 0)],
   };
 }
 
@@ -242,5 +251,179 @@ export function buildElectric(c: Colors): TrainSpec {
     axles: [-6.4, -4.6, -0.9, 0.9, 4.6, 6.4].map((x) => ({ x, r: 0.55, driven: true })),
     stack: null,
     length: 17.0,
+  };
+}
+
+/** Hi-adhesion three-axle truck: sideframes, coil springs, journal boxes, brake cylinders, motors and sand boxes. */
+function hiAdTruck(b: MeshBuilder, cx: number, spacing: number, color: string) {
+  const len = spacing * 2 + 1.6;
+  b.box(len - 0.6, 0.35, 1.9, DARK, xf(cx, 1.12, 0)); // bolster and frame
+  for (const z of [-1.0, 1.0]) {
+    b.box(len, 0.5, 0.16, color, xf(cx, 0.72, z)); // sideframe
+    b.box(len - 0.8, 0.14, 0.2, IRON, xf(cx, 1.0, z));
+    for (const k of [-1, 0, 1]) {
+      const ax = cx + k * spacing;
+      b.box(0.42, 0.34, 0.26, IRON, xf(ax, 0.55, z * 1.04)); // journal box
+      for (const dx of [-0.16, 0.16]) b.cyl(0.08, 0.08, 0.36, 6, '#8a8580', xf(ax + dx, 0.93, z * 1.02)); // springs
+    }
+    for (const k of [-0.5, 0.5]) b.cyl(0.13, 0.13, 0.3, 8, DARK, xf(cx + k * spacing, 0.95, z * 1.13, Math.PI / 2)); // brake cylinders
+    for (const s of [-1, 1]) b.box(0.4, 0.45, 0.32, color, xf(cx + s * (len / 2 - 0.1), 1.15, z * 0.95)); // sand boxes
+  }
+  // Traction motors between the wheels, seen under the frame.
+  for (const k of [-1, 0, 1]) {
+    const b2 = new THREE.CylinderGeometry(0.36, 0.36, 1.2, 10);
+    b.add(b2, '#2a2725', xf(cx + k * spacing + 0.55, 0.62, 0, Math.PI / 2));
+  }
+}
+
+function stepsAt(b: MeshBuilder, x: number, z: number) {
+  b.box(0.7, 1.1, 0.06, DARK, xf(x, 1.05, z));
+  for (const y of [0.6, 1.05]) b.box(0.7, 0.05, 0.32, SAFETY, xf(x, y, z - Math.sign(z) * 0.12));
+}
+
+/**
+ * Big Iron: six-axle AC heavy-haul diesel (about 22.6 m). Wide safety cab
+ * and nose, long hood with intake filters, engine room doors, exhaust
+ * silencer, dynamic-brake hatch and fan, a raised radiator section with two
+ * big fans, hi-ad trucks, fuel tank and air reservoirs, pilots with plows,
+ * ditch lights and MU hoses, handrails and yellow-edged steps.
+ */
+export function buildHeavy(c: Colors): TrainSpec {
+  const b = new MeshBuilder();
+  const HALF = 11.3;
+  const DECK = 1.68;
+  // ---- Frame, deck and walkways
+  b.box(22.3, 0.42, 3.06, DARK, xf(-0.1, 1.42, 0));
+  b.box(22.3, 0.06, 3.12, '#3c3d3f', xf(-0.1, DECK, 0));
+  for (const z of [-1.57, 1.57]) b.box(22.3, 0.12, 0.04, SAFETY, xf(-0.1, 1.3, z)); // deck edge stripe
+  // ---- Long hood (rear of cab to the radiator section)
+  const hoodTop = 4.15;
+  const hoodH = hoodTop - DECK;
+  b.box(10.8, hoodH, 2.5, c.body, xf(-1.8, DECK + hoodH / 2, 0));
+  b.box(10.84, 0.16, 2.54, c.trim, xf(-1.8, DECK + 0.35, 0)); // red stripe low on the hood
+  b.box(10.4, 0.12, 2.3, '#2c3034', xf(-1.8, hoodTop + 0.06, 0)); // roof walkway
+  // Engine-room doors: panel seams and latches.
+  for (let x = -6.6; x <= 3.0; x += 1.2) {
+    for (const z of [-1.255, 1.255]) {
+      b.box(0.04, hoodH - 0.5, 0.02, '#15171a', xf(x, DECK + hoodH / 2 + 0.1, z));
+      b.box(0.06, 0.18, 0.03, '#8a8580', xf(x + 0.5, DECK + 1.3, z * 1.002));
+    }
+  }
+  // Inertial air filters ("ears") behind the cab and engine air intakes.
+  b.box(1.6, 1.3, 3.0, c.body, xf(2.2, 3.4, 0));
+  for (const z of [-1.51, 1.51]) for (let k = 0; k < 6; k++) b.box(1.3, 0.06, 0.02, '#15171a', xf(2.2, 2.9 + k * 0.18, z));
+  b.box(1.4, 1.1, 2.9, c.body, xf(-6.0, 3.6, 0));
+  for (const z of [-1.46, 1.46]) b.box(1.1, 0.8, 0.03, IRON, xf(-6.0, 3.6, z));
+  // Dynamic-brake hatch: raised grid box with its blower fan.
+  b.box(2.4, 0.42, 2.4, '#2a2d31', xf(0.4, hoodTop + 0.2, 0));
+  b.cyl(0.62, 0.62, 0.1, 16, '#151719', xf(0.4, hoodTop + 0.44, 0));
+  // Exhaust silencer and stack.
+  b.box(1.5, 0.36, 1.0, '#1b1c1e', xf(-3.6, hoodTop + 0.18, 0));
+  b.box(0.8, 0.22, 0.42, '#101112', xf(-3.6, hoodTop + 0.46, 0));
+  // ---- Radiator section: wider, taller, angled radiator wings and two big fans.
+  const radX = -8.65;
+  b.box(4.7, 2.9, 3.06, c.body, xf(radX, DECK + 1.45, 0));
+  b.box(4.72, 0.16, 3.08, c.trim, xf(radX, DECK + 0.35, 0));
+  for (const s of [-1, 1]) {
+    b.box(4.6, 0.75, 0.12, c.body, xf(radX, 4.82, s * 1.36, s * 0.32, 0, 0)); // wings
+    for (let k = 0; k < 14; k++) b.box(0.05, 0.62, 0.05, '#15171a', xf(radX - 2.1 + k * 0.32, 4.82, s * 1.43, s * 0.32, 0, 0));
+    for (let k = 0; k < 9; k++) b.box(4.2, 0.05, 0.02, '#15171a', xf(radX, DECK + 0.8 + k * 0.2, s * 1.535)); // side grilles
+  }
+  b.box(4.6, 0.2, 2.0, '#2a2d31', xf(radX, 4.6, 0));
+  for (const fx of [-9.8, -7.5]) {
+    b.cyl(0.92, 0.92, 0.18, 18, '#202326', xf(fx, 4.72, 0));
+    b.cyl(0.2, 0.2, 0.06, 8, '#555', xf(fx, 4.84, 0));
+  }
+  // Rear end: number boards, headlight, end ladder.
+  b.box(0.1, 0.4, 0.9, '#1b1c1e', xf(-11.02, 4.15, 0));
+  // ---- Safety cab and nose
+  const cabX0 = 3.7;
+  const cabX1 = 7.0;
+  const cabTop = 4.78;
+  b.box(cabX1 - cabX0, cabTop - DECK, 3.1, c.cab, xf((cabX0 + cabX1) / 2, (DECK + cabTop) / 2, 0));
+  b.cylX(1.55, cabX1 - cabX0 + 0.1, 16, c.cab, (cabX0 + cabX1) / 2, cabTop - 1.38, 0); // rounded roof edge
+  b.box(cabX1 - cabX0 + 0.12, 0.1, 2.6, '#1b1c1e', xf((cabX0 + cabX1) / 2, cabTop + 0.18, 0));
+  b.box(cabX1 - cabX0 + 0.02, 0.22, 3.14, c.trim, xf((cabX0 + cabX1) / 2, DECK + 0.35, 0));
+  // Windscreen (two panes, raked), visors and wipers.
+  for (const z of [-0.72, 0.72]) {
+    b.box(0.06, 0.92, 1.25, GLASS, xf(cabX1 + 0.04, 3.95, z, 0, 0, -0.12));
+    b.box(0.45, 0.05, 1.3, '#111', xf(cabX1 + 0.15, 4.5, z, 0, 0, -0.25));
+    b.box(0.03, 0.7, 0.03, '#111', xf(cabX1 + 0.09, 3.9, z - 0.3, 0.6, 0, 0));
+  }
+  b.box(0.08, 0.95, 0.12, c.cab, xf(cabX1 + 0.04, 3.95, 0));
+  // Side windows (sliding) and mirrors.
+  for (const z of [-1.56, 1.56]) {
+    b.box(1.0, 0.75, 0.03, GLASS, xf(cabX1 - 0.75, 3.95, z));
+    b.box(0.9, 0.75, 0.03, GLASS, xf(cabX0 + 0.75, 3.95, z));
+    b.box(0.05, 0.85, 0.04, c.cab, xf(cabX1 - 1.3, 3.95, z * 1.001));
+    b.box(0.2, 0.3, 0.06, '#111', xf(cabX1 - 0.1, 3.5, z * 1.08));
+  }
+  // Horn cluster (five bells on a manifold), antenna, cab number boards.
+  b.box(0.9, 0.1, 0.25, '#2a2a2a', xf(5.2, cabTop + 0.28, 0));
+  for (const [dx, dz, dir] of [[-0.35, -0.08, 1], [-0.1, 0.08, -1], [0.1, -0.08, 1], [0.3, 0.08, -1], [0.45, 0, 1]] as const) {
+    b.cyl(0.035, 0.09, 0.42, 8, '#3a3a3a', xf(5.2 + dx, cabTop + 0.4, dz, 0, 0, (dir * Math.PI) / 2));
+  }
+  b.box(0.12, 0.35, 0.12, '#1b1c1e', xf(4.2, cabTop + 0.35, 0.9));
+  b.box(0.3, 0.05, 0.3, '#888', xf(4.2, cabTop + 0.55, 0.9));
+  // Nose: short, wide, sloped top, headlights in a recess, red chevrons.
+  const noseX0 = cabX1;
+  const noseX1 = 9.9;
+  const noseTop = 3.25;
+  b.box(noseX1 - noseX0, noseTop - DECK, 2.8, c.body, xf((noseX0 + noseX1) / 2, (DECK + noseTop) / 2, 0));
+  b.wedge(noseX1 - noseX0, 0.55, 2.8, c.body, xf(noseX0, noseTop, 0));
+  for (const z of [-0.7, 0.7]) b.box(0.04, 0.22, 1.5, c.trim, xf(noseX1 + 0.02, 2.05, z, z > 0 ? 0.55 : -0.55));
+  b.box(0.1, 0.4, 1.4, '#141516', xf(noseX1 + 0.03, 2.95, 0)); // headlight recess
+  // ---- Front and rear platforms, pilots, plows, couplers, MU hoses
+  for (const s of [-1, 1]) {
+    const px = s * (HALF - 0.25);
+    b.box(0.5, 0.65, 3.06, DARK, xf(px, 1.2, 0)); // end sill
+    b.box(0.08, 0.2, 3.1, SAFETY, xf(s * (HALF - 0.02), 1.42, 0));
+    b.wedge(0.6, 0.7, 2.9, DARK, xf(s * (HALF - 0.3), 0.22, 0, 0, s > 0 ? 0 : Math.PI, 0)); // plow
+    for (const z of [-0.9, 0.9]) b.box(0.05, 0.3, 0.6, SAFETY, xf(s * (HALF + 0.15), 0.6, z * 0.6, s * (z > 0 ? 0.5 : -0.5), 0, 0));
+    b.box(0.6, 0.3, 0.32, IRON, xf(s * (HALF + 0.25), 1.05, 0)); // coupler
+    b.box(0.2, 0.36, 0.36, IRON, xf(s * (HALF + 0.52), 1.05, 0));
+    for (const z of [-0.55, -0.35, 0.35, 0.55]) b.cyl(0.04, 0.04, 0.6, 6, '#111', xf(s * (HALF + 0.05), 0.95, z, 0, 0, s * 0.3)); // hoses
+    for (const z of [-1.4, 1.4]) stepsAt(b, s * (HALF - 0.55), z);
+    // End handrails
+    b.box(0.05, 0.05, 2.9, SAFETY, xf(s * (HALF - 0.05), DECK + 0.95, 0));
+    for (const z of [-1.4, -0.45, 0.45, 1.4]) b.box(0.05, 0.95, 0.05, SAFETY, xf(s * (HALF - 0.05), DECK + 0.48, z));
+  }
+  // Side handrails along the long hood and nose.
+  for (const z of [-1.5, 1.5]) {
+    for (let x = -10.6; x <= 3.4; x += 1.75) b.box(0.05, 0.95, 0.05, RAIL, xf(x, DECK + 0.48, z));
+    b.box(14.0, 0.05, 0.05, RAIL, xf(-3.6, DECK + 0.95, z));
+    for (const x of [7.3, 8.6, 10.0]) b.box(0.05, 0.95, 0.05, RAIL, xf(x, DECK + 0.48, z));
+    b.box(2.7, 0.05, 0.05, RAIL, xf(8.65, DECK + 0.95, z));
+  }
+  // ---- Underbody: fuel tank with straps, air reservoirs, trucks
+  b.box(6.6, 1.0, 2.5, '#2b2d30', xf(-0.6, 0.86, 0));
+  b.cylX(0.5, 6.6, 12, '#2b2d30', -0.6, 0.62, 0.75);
+  b.cylX(0.5, 6.6, 12, '#2b2d30', -0.6, 0.62, -0.75);
+  for (const x of [-3.2, -0.6, 2.0]) b.box(0.08, 1.06, 2.56, '#1a1b1d', xf(x, 0.86, 0));
+  b.box(0.6, 0.3, 0.04, SAFETY, xf(2.5, 1.0, 1.26)); // fuel filler
+  for (const z of [-1.25, 1.25]) b.cylX(0.26, 3.2, 10, '#3a3c40', -5.5 + 1.1, 1.0, z); // air reservoirs
+  const truckC = [-6.85, 6.35];
+  for (const x of truckC) hiAdTruck(b, x, 1.95, '#26282b');
+
+  // ---- Lamps (drawn with an unlit, bright material by the rig)
+  const heads = new MeshBuilder();
+  for (const z of [-0.36, 0.36]) heads.box(0.06, 0.22, 0.3, '#fff6d8', xf(noseX1 + 0.09, 2.95, z));
+  for (const z of [-1.0, 1.0]) heads.box(0.05, 0.22, 0.55, '#f5f2e8', xf(cabX1 + 0.05, cabTop - 0.2, z * 0.95)); // number boards
+  heads.box(0.06, 0.26, 0.5, '#fff6d8', xf(-11.08, 4.15, 0)); // rear headlight
+  const ditch = (z: number) => new MeshBuilder().box(0.08, 0.26, 0.26, '#fff6d8', xf(HALF + 0.05, 1.55, z)).build();
+
+  return {
+    body: b.build(),
+    wheelColor: '#2b2826',
+    axles: truckC.flatMap((cx) => [-1.95, 0, 1.95].map((k) => ({ x: cx + k, r: 0.53, driven: true }))),
+    stack: null,
+    length: 22.6,
+    exhaust: [new THREE.Vector3(-3.6, 4.75, 0)],
+    fans: [
+      { x: -9.8, y: 4.84, z: 0, r: 0.85 },
+      { x: -7.5, y: 4.84, z: 0, r: 0.85 },
+      { x: 0.4, y: 4.52, z: 0, r: 0.56 },
+    ],
+    lamps: { heads: heads.build(), ditchL: ditch(-1.25), ditchR: ditch(1.25) },
   };
 }

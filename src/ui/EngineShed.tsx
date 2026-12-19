@@ -62,6 +62,19 @@ export function EngineIcon({ id }: { id: EngineId }) {
         {[8, 15, 22, 66, 73, 80].map((x) => wheel(x, 3.8, String(x)))}
       </>;
       break;
+    case 'heavy':
+      shape = <>
+        <rect x={2} y={8} width={14} height={21} fill={body} />
+        <path d="M2 8 L5 4 H13 L16 8 Z" fill="#2a2d31" />
+        <rect x={16} y={12} width={46} height={17} fill={body} />
+        <rect x={30} y={10} width={5} height={2} fill="#111" />
+        <rect x={62} y={5} width={14} height={24} fill={cab} /><rect x={65} y={8} width={10} height={6} fill="#18202a" />
+        <path d="M76 15 H86 L88 18 V29 H76 Z" fill={body} />
+        <rect x={2} y={23} width={86} height={2} fill={trim} />
+        <rect x={2} y={28} width={86} height={2} fill="#e8c547" />
+        {[7, 14, 21, 66, 73, 80].map((x) => wheel(x, 4, String(x)))}
+      </>;
+      break;
     case 'electric':
       shape = <>
         <rect x={6} y={10} width={76} height={20} fill={body} /><rect x={6} y={22} width={76} height={2} fill={trim} />

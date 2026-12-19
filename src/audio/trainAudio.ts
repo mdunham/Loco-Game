@@ -33,6 +33,10 @@ export interface TrainSoundInput {
   curvature: number;
   /** Axle positions behind the front of the train, metres. */
   axles: number[];
+  /** Engine output 0..1 from the sim (load builds up behind the throttle). */
+  load?: number;
+  /** Dynamic brake effort 0..1: the grid blowers roar. */
+  dyn?: number;
 }
 
 const JOINT = 11.9; // 39 ft jointed rail
@@ -122,6 +126,8 @@ export class TrainSound {
   private chuffAcc = 0;
   private chuffCount = 0;
   private blower?: Loop;
+  /** Dynamic-brake grid blowers. */
+  private dbFan?: Loop & { bp: BiquadFilterNode; whine: OscillatorNode; whineGain: GainNode };
   private recSteam?: Loop & { node: AudioBufferSourceNode };
   private pumpT = 0;
   // Shared
@@ -146,11 +152,13 @@ export class TrainSound {
   private family: EngineFamily;
   /** Engine sound pitch (1 = the recording). */
   private pitch: number;
+  private hasDynamic: boolean;
 
   constructor(b: Bus, loco: EngineId) {
     this.b = b;
     this.family = ENGINES[loco].family;
     this.pitch = ENGINES[loco].pitch;
+    this.hasDynamic = ENGINES[loco].drive.dynamicBrake > 0;
     this.build();
   }
 
@@ -279,6 +287,17 @@ export class TrainSound {
       const bp = this.filter('bandpass', 1650, 4);
       osc.connect(bp).connect(gain).connect(out);
       this.brakeSqueal = { src: osc, gain, osc };
+    }
+    // Dynamic-brake grid blowers: a rushing fan roar with a faint motor whine.
+    if (this.hasDynamic) {
+      const { src } = this.noiseLoop();
+      const bp = this.filter('bandpass', 650, 0.7);
+      const gain = this.gainNode(0);
+      src.connect(bp).connect(gain).connect(out);
+      const whine = this.osc('sine', 300);
+      const whineGain = this.gainNode(0);
+      whine.connect(whineGain).connect(out);
+      this.dbFan = { src, gain, bp, whine, whineGain };
     }
     // Brake pipe exhaust.
     {
@@ -451,7 +470,8 @@ export class TrainSound {
       const targetRpm = 0.35 + (notch / 8) * 0.65 + (p.slipping ? 0.05 : 0);
       const rate = targetRpm > this.rpm ? 0.13 : 0.2; // spools up slower than it drops
       this.rpm += Math.sign(targetRpm - this.rpm) * Math.min(Math.abs(targetRpm - this.rpm), rate * dt);
-      this.load += (notch / 8 - this.load) * Math.min(1, dt * 1.5);
+      // The sim's engine load (it builds up over seconds behind the throttle) drives the labouring layers.
+      this.load = p.load ?? this.load + (notch / 8 - this.load) * Math.min(1, dt * 1.5);
       const fireHz = 240 * this.rpm * this.pitch; // 16 cylinders, two-stroke: 16 firings per rev
       set(this.fire.frequency, fireHz, 0.05);
       set(this.sub.frequency, fireHz / 2, 0.05);
@@ -480,8 +500,16 @@ export class TrainSound {
         set(this.turbo.osc.frequency, 900 + spool * 2600, 0.6);
       }
     }
+    if (this.dbFan) {
+      const d = p.dyn ?? 0;
+      const spin = d * (0.4 + 0.6 * Math.min(1, v / 8));
+      set(this.dbFan.gain.gain, spin * 0.09, 0.4);
+      set(this.dbFan.bp.frequency, 420 + spin * 900, 0.5);
+      set(this.dbFan.whineGain.gain, spin * 0.008, 0.5);
+      set(this.dbFan.whine.frequency, 180 + spin * 420, 0.6);
+    }
     if (this.motor) {
-      const pull = notch > 0 ? notch / 8 : 0.15;
+      const pull = notch > 0 ? notch / 8 : (p.dyn ?? 0) > 0.05 ? 0.5 * (p.dyn ?? 0) : 0.15;
       const base = this.family === 'electric' ? 38 : 22;
       const g = v < 0.2 ? 0 : Math.min(this.family === 'electric' ? 0.07 : 0.035, (0.01 + pull * 0.05) * Math.min(1, v / 2));
       set(this.motor.gain.gain, g, 0.12);

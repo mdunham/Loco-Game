@@ -182,6 +182,42 @@ export function buildSandboxScenery(net: Network, height: (x: number, z: number)
     b.box(50, 0.4, 2, '#5a5550', xf(o.x - 40, o.y + 4.2, o.z - 4.5));
     for (let k = 0; k < 6; k++) b.box(0.3, 4.2, 0.3, '#5a5550', xf(o.x - 62 + k * 9, o.y + 2.1, o.z - 4.5));
   }
+  // Black Ridge mine: a flood loader over the loaded track, silos, a headframe and coal piles.
+  {
+    const k = net.nodes.get('KL1')!;
+    const lx = k.x - 70;
+    const lz = k.z;
+    const y = k.y;
+    for (const dz of [-3.6, 3.6]) for (const dx of [-2.5, 2.5]) b.box(0.5, 9, 0.5, '#4d4a46', xf(lx + dx, y + 4.5, lz + dz));
+    b.box(7, 3.2, 9, '#6e6a64', xf(lx, y + 10.6, lz));
+    b.box(1.6, 1.4, 1.6, '#2a2826', xf(lx, y + 8.3, lz)); // chute
+    b.cone(1.2, 1.2, 8, '#2a2826', xf(lx, y + 7.3, lz, Math.PI));
+    // Conveyor up to the loader and two storage silos beside the track.
+    b.box(46, 1.1, 1.6, '#55524d', xf(lx - 25, y + 8.8, lz - 18, 0, -0.38, 0.28));
+    for (const [dx, dz, r] of [[-30, -30, 6], [-14, -30, 6]] as const) {
+      const x = lx + dx;
+      const z = lz + dz;
+      b.cyl(r, r, 20, 16, '#bdb7ab', xf(x, height(x, z) + 10, z));
+      b.cone(r + 0.3, 2.4, 16, '#8a8478', xf(x, height(x, z) + 21.2, z));
+    }
+    // Headframe and winding house.
+    {
+      const x = k.x - 250;
+      const z = k.z + 52;
+      const hy = height(x, z);
+      for (const [dx, dz] of [[-3, -3], [3, -3], [-3, 3], [3, 3]] as const) b.box(0.6, 24, 0.6, '#5b3f2c', xf(x + dx * (1 - 0.3), hy + 12, z + dz * (1 - 0.3), dz * 0.03, 0, -dx * 0.03));
+      b.box(7, 0.6, 7, '#5b3f2c', xf(x, hy + 24, z));
+      for (const dz of [-1.5, 1.5]) b.cylX(1.8, 0.3, 14, '#3a3633', x, hy + 25.6, z + dz);
+      b.box(16, 7, 12, '#7d6a58', xf(x + 22, hy + 3.5, z + 6));
+      gable(b, 16.6, 12.6, 2.4, '#4a3b33', x + 22, hy + 7, z + 6);
+    }
+    // Coal piles south of the empties track.
+    for (const [dx, dz, r] of [[-160, 48, 12], [-120, 58, 9], [-200, 62, 8], [-90, 46, 7]] as const) {
+      const x = k.x + dx;
+      const z = k.z + dz;
+      b.cone(r, r * 0.55, 10, '#1a1817', xf(x, height(x, z) + r * 0.27, z));
+    }
+  }
   // Lookout: a little stone shelter inside the wye.
   {
     const w = net.nodes.get('WA')!;
@@ -278,6 +314,21 @@ export function buildCar(kind: CarKind): THREE.BufferGeometry {
       b.box(L * 0.35, 1.1, 2.2, '#8a7a5c', xf(-L * 0.2, 1.95, 0));
       b.box(L * 0.3, 0.8, 2.0, '#5b6a73', xf(L * 0.22, 1.8, 0));
       break;
+    case 'coal': {
+      // Loaded unit-train hopper: tall ribbed sides, sloped bays below, a heaped load of coal.
+      const body = '#3f3a36';
+      b.box(L, 2.3, 3.0, body, xf(0, 2.95, 0));
+      for (let x = -L / 2 + 0.6; x <= L / 2 - 0.5; x += 1.05) for (const z of [-1.52, 1.52]) b.box(0.12, 2.3, 0.06, '#2e2a27', xf(x, 2.95, z));
+      b.box(L + 0.04, 0.14, 3.06, '#2e2a27', xf(0, 4.12, 0));
+      for (const bx of [-L * 0.3, 0, L * 0.3]) {
+        for (const sx of [-1, 1]) b.box(1.5, 0.1, 2.6, body, xf(bx + sx * 0.55, 1.4, 0, 0, 0, sx * 0.75));
+        b.box(0.6, 0.25, 1.4, '#2a2623', xf(bx, 0.95, 0));
+      }
+      for (const hx of [-L * 0.3, 0, L * 0.3]) b.ico(1.0, '#121110', xf(hx, 4.15, 0, 0, hx, 0, 2.2, 0.55, 1.4));
+      b.box(L - 0.4, 0.3, 2.8, '#171514', xf(0, 4.0, 0));
+      b.box(0.5, 0.3, 0.08, '#e8e4dc', xf(L * 0.35, 2.2, 1.53)); // reporting-mark patch
+      break;
+    }
     case 'caboose':
       b.box(L, 2.6, 2.7, c, xf(0, 2.45, 0));
       b.box(L * 0.35, 1.1, 2.1, c, xf(0, 4.3, 0));

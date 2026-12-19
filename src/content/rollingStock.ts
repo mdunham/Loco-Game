@@ -1,6 +1,6 @@
 import { ENGINES, ENGINE_ORDER, type EngineId } from './engines';
 
-export type CarKind = 'boxcar' | 'hopper' | 'tank' | 'flat' | 'caboose';
+export type CarKind = 'boxcar' | 'hopper' | 'tank' | 'flat' | 'caboose' | 'coal';
 export type VehicleKind = EngineId | CarKind;
 
 export interface VehicleSpec {
@@ -23,6 +23,11 @@ export interface LocoDrive {
   adhesion: number;
   /** Throttle positions (excluding idle). */
   notches: number;
+  traction: 'steam' | 'dc' | 'ac';
+  /** Peak dynamic brake force, N (0 = none). */
+  dynamicBrake: number;
+  /** Power build-up rate, fraction of full output per second. */
+  loadRate: number;
 }
 
 const engineSpecs = Object.fromEntries(
@@ -36,10 +41,11 @@ export const VEHICLES: Record<VehicleKind, VehicleSpec> = {
   tank: { name: 'Tank car', length: 12.0, mass: 38_000, color: '#262626' },
   flat: { name: 'Flatcar', length: 13.0, mass: 18_000, color: '#6b4a30' },
   caboose: { name: 'Caboose', length: 9.0, mass: 20_000, color: '#b8232f' },
+  coal: { name: 'Loaded coal hopper', length: 12.2, mass: 110_000, color: '#4a4440' },
 };
 
 export const LOCO_DRIVE = Object.fromEntries(ENGINE_ORDER.map((id) => [id, ENGINES[id].drive])) as Record<EngineId, LocoDrive>;
 
-export const CAR_KINDS: CarKind[] = ['boxcar', 'hopper', 'tank', 'flat', 'caboose'];
+export const CAR_KINDS: CarKind[] = ['boxcar', 'hopper', 'tank', 'flat', 'caboose', 'coal'];
 
 export const isLoco = (k: VehicleKind): k is EngineId => k in ENGINES;

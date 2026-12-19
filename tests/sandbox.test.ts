@@ -23,7 +23,7 @@ const run = (s: SandboxState, c: Partial<Controls>, seconds: number, dt = 1 / 30
 
 describe('sandbox network', () => {
   it('builds the layout with switches and a few km of track', () => {
-    expect(net.switches.size).toBe(14);
+    expect(net.switches.size).toBe(16);
     const total = networkLength(net);
     expect(total).toBeGreaterThan(5500);
     expect(total).toBeLessThan(8000);
@@ -127,10 +127,10 @@ describe('sandbox physics', () => {
     expect(playerTrain(r).speed).toBeLessThan(-0.5); // m6 climbs in +s, so it rolls backwards
   });
 
-  it('wheels slip when a light engine is given full throttle on a heavy start', () => {
-    const r = run(initialSandbox('bullet'), { reverser: 1, notch: 8, indep: 0 }, 0.5);
+  it('DC wheels slip when a light engine is given full throttle, and sand cures it', () => {
+    const r = run(initialSandbox('road'), { reverser: 1, notch: 8, indep: 0 }, 8);
     expect(r.events.some((e) => e.slipping)).toBe(true);
-    const sanded = run(initialSandbox('bullet'), { reverser: 1, notch: 5, indep: 0, sand: true }, 0.5);
+    const sanded = run(initialSandbox('road'), { reverser: 1, notch: 8, indep: 0, sand: true }, 8);
     expect(sanded.events.every((e) => !e.slipping)).toBe(true);
   });
 

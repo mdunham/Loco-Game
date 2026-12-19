@@ -12,6 +12,7 @@ import { LocoCanvas, SkyDome, SunRig, damp, useDisposeOnChange, useVertexColorMa
 import { YARD_PALETTE as P } from './palette';
 import { RAIL_TOP } from './track';
 import { TrainModel } from './TrainModel';
+import type { EngineFx } from './trainRig';
 import { buildCar, buildSandboxScenery, buildSandboxTrack, makeHeightFn } from './sandboxWorld';
 
 export type CameraMode = 'chase' | 'cab' | 'orbit';
@@ -27,6 +28,10 @@ export interface SandboxSceneProps {
   camera: CameraMode;
   reducedMotion: boolean;
   time: TimeOfDay;
+  /** Live engine state for exhaust, fans and ditch lights. */
+  fxRef?: MutableRefObject<EngineFx>;
+  /** Slack bumps: set to the bump's size; the cab and chase cameras shake and it decays. */
+  joltRef?: MutableRefObject<number>;
 }
 
 /** Sky, sun and fog for each time of day. */
@@ -45,6 +50,7 @@ export function SandboxScene(props: SandboxSceneProps) {
 }
 
 const _e = new THREE.Euler(0, 0, 0, 'YZX');
+const _jolt = new THREE.Vector3();
 
 function pose(obj: THREE.Object3D, p: VehiclePlacement) {
   obj.position.set(p.x, p.y + 0.05, p.z);
@@ -53,7 +59,7 @@ function pose(obj: THREE.Object3D, p: VehiclePlacement) {
   obj.rotation.copy(_e);
 }
 
-function World({ net, simRef, speedRef, locoKind, slipping, camera, reducedMotion, time }: SandboxSceneProps) {
+function World({ net, simRef, speedRef, locoKind, slipping, camera, reducedMotion, time, fxRef, joltRef }: SandboxSceneProps) {
   const material = useVertexColorMaterial();
   const height = useMemo(() => makeHeightFn(net), [net]);
   const scenery = useMemo(() => buildSandboxScenery(net, height), [net, height]);
@@ -134,7 +140,22 @@ function World({ net, simRef, speedRef, locoKind, slipping, camera, reducedMotio
     }
     if (!locoP) return;
     const g = locoRef.current;
-    if (g) pose(g, locoP);
+    if (g) {
+      pose(g, locoP);
+      // Slack: the engine runs ahead of (or back into) its cars by up to about half a metre.
+      const pt = s.trains.find((t) => t.id === s.playerTrain);
+      if (pt && pt.slack !== 0) {
+        const h = locoP.vehicle.reversed ? locoP.heading - Math.PI : locoP.heading;
+        g.position.x += Math.cos(h) * pt.slack;
+        g.position.z -= Math.sin(h) * pt.slack;
+      }
+    }
+    // Slack bumps shake the camera a little, then settle.
+    let shake = 0;
+    if (joltRef && !reducedMotion) {
+      joltRef.current *= Math.exp(-dt * 5);
+      shake = Math.min(0.25, joltRef.current * 0.12);
+    }
 
     // Crossing lamps flash alternately about once a second while a train approaches.
     crossT.current += dt;
@@ -190,6 +211,7 @@ function World({ net, simRef, speedRef, locoKind, slipping, camera, reducedMotio
       const sz = fx * side;
       want.set(locoP.x + fx * cabBack + sx, locoP.y + cabUp, locoP.z + fz * cabBack + sz);
       look.set(locoP.x + sx + fx * (cabBack + 40), locoP.y + cabUp - 1.2 + Math.tan(Math.atan(locoP.vehicle.reversed ? -locoP.grade : locoP.grade)) * 40, locoP.z + sz + fz * (cabBack + 40));
+      if (shake > 0.001) want.add(_jolt.set((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake));
       threeCam.position.copy(want);
       threeCam.lookAt(look);
       c.init = false;
@@ -212,6 +234,7 @@ function World({ net, simRef, speedRef, locoKind, slipping, camera, reducedMotio
       c.look.lerp(look, damp(6, dt));
     }
     threeCam.position.copy(c.pos);
+    if (shake > 0.001) threeCam.position.setY(threeCam.position.y + (Math.random() - 0.5) * shake);
     threeCam.lookAt(c.look);
   });
 
@@ -233,7 +256,7 @@ function World({ net, simRef, speedRef, locoKind, slipping, camera, reducedMotio
       ))}
       <group ref={locoRef}>
         <group position={[0, 0, 0]}>
-          <TrainModel loco={locoKind} speedRef={speedRef} slipping={slipping} reducedMotion={reducedMotion} />
+          <TrainModel loco={locoKind} speedRef={speedRef} slipping={slipping} reducedMotion={reducedMotion} fxRef={fxRef} />
         </group>
         <primitive object={headTarget} />
         {light.head > 0 && (

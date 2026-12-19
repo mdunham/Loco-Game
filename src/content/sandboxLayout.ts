@@ -61,6 +61,11 @@ export const SANDBOX_LAYOUT: Layout = {
     { id: 'WC', x: -620, z: 140, y: 18, heading: E },
     { id: 'WT1', x: -940, z: 140, y: 18, heading: E },
     { id: 'WT2', x: -500, z: 140, y: 18, heading: E, label: 'Oil dock' },
+    // Black Ridge mine (south): leaves the main at M1, a long loaded track and an empties track
+    { id: 'K1', x: -130, z: 335, y: -1, heading: E },
+    { id: 'KA', x: 40, z: 370, y: -2, heading: E },
+    { id: 'KL1', x: 400, z: 370, y: -2, heading: E, label: 'Black Ridge mine' },
+    { id: 'KL2', x: 400, z: 388, y: -2, heading: E },
   ],
   edges: [
     { id: 'm1', a: 'M1', aSide: 'fwd', b: 'P1', bSide: 'back' },
@@ -111,6 +116,11 @@ export const SANDBOX_LAYOUT: Layout = {
     { id: 'w3', a: 'WB', aSide: 'fwd', b: 'WC', bSide: 'back' },
     { id: 'w4', a: 'WB', aSide: 'back', b: 'WT1', bSide: 'fwd' },
     { id: 'w5', a: 'WC', aSide: 'fwd', b: 'WT2', bSide: 'back' },
+    // Mine branch (M1 becomes a junction; the main line stays the normal leg)
+    { id: 'k1', a: 'M1', aSide: 'fwd', b: 'K1', bSide: 'back' },
+    { id: 'k2', a: 'K1', aSide: 'fwd', b: 'KA', bSide: 'back' },
+    { id: 'k3', a: 'KA', aSide: 'fwd', b: 'KL1', bSide: 'back' },
+    { id: 'k4', a: 'KA', aSide: 'fwd', b: 'KL2', bSide: 'back', bend: 0.3 },
   ],
 };
 
@@ -130,6 +140,8 @@ export const SWITCH_NAMES: Record<string, { name: string; legs: [string, string]
   WA: { name: 'Wye top', legs: ['West leg', 'East leg'] },
   WB: { name: 'Wye west', legs: ['Wye top', 'Wye base'] },
   WC: { name: 'Wye east', legs: ['Wye top', 'Wye base'] },
+  M1: { name: 'Mine junction', legs: ['Main line', 'Mine branch'] },
+  KA: { name: 'Mine ladder', legs: ['Loaded track', 'Empties track'] },
 };
 
 /** Places where cars can be spotted for jobs: an edge and a range along it (metres from its start). */
@@ -148,6 +160,7 @@ export const INDUSTRIES: Industry[] = [
   { id: 'elevator', name: 'the Grain elevator', where: 'on the Coldwater line, take the elevator switch', edge: 'e2', from: 0, to: 1e9 },
   { id: 'oil', name: 'the Oil dock', where: 'on the high line, past the Lookout wye', edge: 'w5', from: 0, to: 1e9 },
   { id: 'coldwater', name: 'Coldwater team track', where: 'at the far end of the Coldwater line', edge: 'c8', from: 0, to: 1e9 },
+  { id: 'mine', name: 'Black Ridge mine', where: 'on the mine branch off the west end of Ember Tank, empties track', edge: 'k4', from: 0, to: 1e9 },
   { id: 'yard', name: 'Yard track 1', where: 'in the yard off the west side', edge: 'y2', from: 0, to: 1e9 },
 ];
 

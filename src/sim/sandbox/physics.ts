@@ -1,7 +1,10 @@
 /**
- * Sandbox train physics: notched throttle with power and adhesion limits,
- * automatic train brake with pipe delay, independent loco brake, grade and
- * rolling resistance, coupling on contact, uncoupling, spring switches.
+ * Sandbox train physics: notched throttle with a diesel's power curve and
+ * load build-up, speed-dependent adhesion with sand and dew, AC creep control
+ * versus DC/steam wheelslip, dynamic braking, automatic train brake with pipe
+ * delay, independent loco brake, grade and Davis resistance, and slack action
+ * (the loco and its train are two masses joined by coupler slack and draft-gear
+ * springs). Coupling on contact, uncoupling, spring switches.
  * Pure and deterministic (no randomness at all); state in, state out.
  */
 import { LOCO_DRIVE, VEHICLES, isLoco, type VehicleKind } from '../../content/rollingStock';
@@ -9,7 +12,7 @@ import type { EngineId } from '../../content/engines';
 import type { JobsState } from './jobs';
 import { flip, locPose, walk, type Loc, type Network, type SwitchState } from './network';
 
-export const SANDBOX_SCHEMA_VERSION = 2;
+export const SANDBOX_SCHEMA_VERSION = 3;
 
 export type TimeOfDay = 'day' | 'dusk' | 'night';
 const G = 9.81;
@@ -39,6 +42,14 @@ export interface Train {
   indepBrake: number;
   /** Cuts without a loco sit on handbrakes. */
   handbrake: boolean;
+  /** v3: engine output 0..1 (main generator excitation building up behind the throttle). */
+  load: number;
+  /** v3: dynamic brake effort 0..1 (blowers and grids spooling up). */
+  dyn: number;
+  /** v3: loco displacement relative to its cars along the train, m (+ toward the train's front). */
+  slack: number;
+  /** v3: rate of change of `slack`, m/s (loco speed minus car speed). */
+  slackVel: number;
 }
 
 export interface Controls {
@@ -52,6 +63,8 @@ export interface Controls {
   /** Independent brake lever 0..1. */
   indep: number;
   sand: boolean;
+  /** v3: dynamic brake handle 0..1 (only with the throttle at idle, on engines that have it). */
+  dynamic: number;
 }
 
 export interface SandboxState {
@@ -73,9 +86,17 @@ export interface StepEvents {
   slipping: boolean;
   /** Tractive effort actually applied, N (for gauges). */
   tractive: number;
+  /** AC traction control is holding the wheels at the adhesion limit. */
+  creep?: boolean;
+  /** Load meter: traction motor amps, negative while dynamic braking. */
+  amps?: number;
+  /** Coupler force between the loco and its cars, N (+ = pulling, - = pushing). */
+  drawbar?: number;
+  /** The slack ran out or in hard enough to feel: relative speed at the bump, m/s. */
+  slack?: { kind: 'run-in' | 'run-out'; severity: number };
 }
 
-export const defaultControls = (): Controls => ({ notch: 0, reverser: 0, trainBrake: 0, emergency: false, indep: 1, sand: false });
+export const defaultControls = (): Controls => ({ notch: 0, reverser: 0, trainBrake: 0, emergency: false, indep: 1, sand: false, dynamic: 0 });
 
 // ---------------------------------------------------------------- geometry
 
@@ -155,50 +176,123 @@ function brakeStep(level: number, target: number, applyRate: number, releaseRate
   return Math.max(target, level - releaseRate * dt);
 }
 
-interface Forces {
-  /** Net non-brake force toward the front, N. */
-  drive: number;
-  /** Total available brake force magnitude, N. */
-  brake: number;
-  tractive: number;
-  slipping: boolean;
+/** Fraction of full power in each throttle notch for a diesel (notch 0..8): power rises faster in the top notches. */
+const DIESEL_NOTCH_POWER = [0, 0.05, 0.12, 0.21, 0.32, 0.45, 0.6, 0.79, 1];
+
+function dieselPower(load: number): number {
+  const x = Math.max(0, Math.min(1, load)) * 8;
+  const i = Math.min(7, Math.floor(x));
+  const a = DIESEL_NOTCH_POWER[i] as number;
+  const b = DIESEL_NOTCH_POWER[i + 1] as number;
+  return a + (b - a) * (x - i);
 }
 
-function forces(net: Network, sw: SwitchState, t: Train, c: Controls | null): Forces {
+/** Adhesion falls with speed (Curtius-Kniffler shape), normalised to 1 at a stand. */
+export function adhesionFactor(speed: number): number {
+  const kmh = Math.abs(speed) * 3.6;
+  return (0.161 + 7.5 / (kmh + 44)) / (0.161 + 7.5 / 44);
+}
+
+/** Dew on the rail at dusk and at night costs grip. */
+const RAIL_CONDITION: Record<TimeOfDay, number> = { day: 1, dusk: 0.93, night: 0.88 };
+const SAND_BONUS = 1.22;
+
+/** Dynamic brake force curve: builds with speed to a plateau, then falls off as the grids hit their power limit. */
+export function dynamicCurve(speed: number): number {
+  const v = Math.abs(speed);
+  return Math.min(v / 4.5, 1) * (v > 13 ? 13 / v : 1);
+}
+
+/** Per-coupler free slack and draft-gear travel, m. */
+const FREE_SLACK = 0.015;
+/** Lumped train-spring period grows with train length: s = BASE + PER * couplers. */
+const SLACK_PERIOD_BASE = 0.45;
+const SLACK_PERIOD_PER = 0.05;
+const SLACK_DAMPING = 0.45;
+/** Relative speeds (m/s) when the slack takes up that are worth reporting. */
+export const SLACK_FELT = 0.25;
+
+interface Part {
+  mass: number;
+  /** Non-brake force toward the train's front, N. */
+  drive: number;
+  /** Available brake force magnitude, N. */
+  brake: number;
+}
+
+interface Forces {
+  loco: Part | null;
+  cars: Part | null;
+  tractive: number;
+  slipping: boolean;
+  creep: boolean;
+  amps: number;
+}
+
+function forces(net: Network, sw: SwitchState, t: Train, c: Controls | null, time: TimeOfDay): Forces {
   const placements = placeVehicles(net, sw, t);
-  const mass = trainMass(t);
-  let grade = 0;
-  for (const p of placements) grade -= VEHICLES[p.vehicle.kind].mass * G * Math.sin(Math.atan(p.grade));
+  const loco = locoOf(t);
   const v = t.speed;
-  // Davis-style resistance: bearing + flange + air.
-  const resist = mass * G * 0.0015 + 9 * t.vehicles.length * Math.abs(v) + (3.5 + 0.6 * t.vehicles.length) * v * v;
-  let drive = grade - Math.sign(v) * resist;
-  let brake = 0;
+  const lp: Part = { mass: 0, drive: 0, brake: 0 };
+  const cp: Part = { mass: 0, drive: 0, brake: 0 };
+  for (const p of placements) {
+    const veh = p.vehicle;
+    const m = VEHICLES[veh.kind].mass;
+    const part = veh === loco ? lp : cp;
+    part.mass += m;
+    // Grade, then Davis-style resistance: bearings, flanges, and air (the lead unit takes the most).
+    part.drive -= m * G * Math.sin(Math.atan(p.grade));
+    const air = (veh === t.vehicles[0] ? 3.5 : 0) + 0.6;
+    part.drive -= Math.sign(v) * (m * G * 0.0015 + 9 * Math.abs(v) + air * v * v);
+    part.brake += t.trainBrake * 0.11 * m * G;
+    if (t.handbrake) part.brake += 0.12 * m * G;
+    if (veh === loco) part.brake += t.indepBrake * 0.3 * m * G;
+  }
   let tractive = 0;
   let slipping = false;
-  const loco = locoOf(t);
-  for (const veh of t.vehicles) {
-    const m = VEHICLES[veh.kind].mass;
-    brake += t.trainBrake * 0.11 * m * G;
-    if (t.handbrake) brake += 0.12 * m * G;
-    if (veh === loco) brake += t.indepBrake * 0.3 * m * G;
-  }
-  if (loco && c && c.reverser !== 0 && c.notch > 0) {
+  let creep = false;
+  let amps = 0;
+  if (loco) {
     const d = LOCO_DRIVE[loco.kind as EngineId];
-    const frac = c.notch / d.notches;
-    const speed = Math.abs(v);
-    const fade = speed > d.maxSpeed ? Math.max(0, 1 - (speed - d.maxSpeed) / (d.maxSpeed * 0.15)) : 1;
-    let te = Math.min(d.tractiveEffort * frac, (d.power * frac) / Math.max(speed, 1)) * fade;
-    const grip = (d.adhesion + (c.sand ? 0.08 : 0)) * VEHICLES[loco.kind].mass * G;
-    if (te > grip) {
-      slipping = true;
-      te = grip * 0.55;
+    const lv = v + t.slackVel;
+    const speed = Math.abs(lv);
+    const mass = VEHICLES[loco.kind].mass;
+    const sand = !!c?.sand;
+    const grip = d.adhesion * adhesionFactor(lv) * RAIL_CONDITION[time] * (sand ? SAND_BONUS : 1) * mass * G;
+    if (c && c.reverser !== 0 && t.load > 0.001) {
+      const power = d.traction === 'steam' ? t.load : dieselPower(t.load);
+      const fade = speed > d.maxSpeed ? Math.max(0, 1 - (speed - d.maxSpeed) / (d.maxSpeed * 0.15)) : 1;
+      let te = Math.min(d.tractiveEffort * t.load, (d.power * power) / Math.max(speed, 1)) * fade;
+      if (te > grip) {
+        if (d.traction === 'ac') {
+          // Traction control: run the wheels at the creep peak instead of breaking away.
+          creep = true;
+          te = grip * 0.97;
+        } else {
+          slipping = true;
+          te = grip * (d.traction === 'steam' ? 0.5 : 0.6);
+        }
+      }
+      tractive = te;
+      amps = (te / d.tractiveEffort) * 1500;
+      lp.drive += (loco.reversed ? -1 : 1) * c.reverser * te;
     }
-    tractive = te;
-    const dirSign = (loco.reversed ? -1 : 1) * c.reverser;
-    drive += dirSign * te;
+    if (d.dynamicBrake > 0 && t.dyn > 0.001) {
+      const f = Math.min(t.dyn * d.dynamicBrake * dynamicCurve(lv), grip * 0.95);
+      lp.brake += f;
+      amps = -(f / d.dynamicBrake) * 900;
+    }
   }
-  return { drive, brake, tractive, slipping };
+  return { loco: lp.mass > 0 ? lp : null, cars: cp.mass > 0 ? cp : null, tractive, slipping, creep, amps };
+}
+
+/** One body under drive and brakes for dt; brakes hold it at a stand when they can. */
+function integrate(v: number, part: Part, extra: number, dt: number): number {
+  const drive = part.drive + extra;
+  if (Math.abs(v) < 0.02 && Math.abs(drive) <= part.brake) return 0;
+  const dir = v !== 0 ? Math.sign(v) : Math.sign(drive);
+  const next = v + ((drive - dir * part.brake) / part.mass) * dt;
+  return v !== 0 && Math.sign(next) !== Math.sign(v) ? 0 : next;
 }
 
 // ---------------------------------------------------------------- coupling
@@ -249,6 +343,8 @@ function tryCouple(net: Network, s: SandboxState, moverId: number, events: StepE
         speed: (mover.speed * m1) / (m1 + m2),
         handbrake: false,
         trainBrake: Math.max(mover.trainBrake, 0),
+        slack: 0,
+        slackVel: 0,
       };
       events.coupled = { hard, cars: other.vehicles.length };
       return { ...s, trains: s.trains.filter((t) => t.id !== other.id && t.id !== mover.id).concat(merged) };
@@ -263,10 +359,10 @@ export function uncouple(net: Network, s: SandboxState, trainId: number, afterIn
   if (!t || afterIndex < 0 || afterIndex >= t.vehicles.length - 1) return s;
   const head = t.vehicles.slice(0, afterIndex + 1);
   const tail = t.vehicles.slice(afterIndex + 1);
-  const headTrain: Train = { ...t, vehicles: head };
+  const headTrain: Train = { ...t, vehicles: head, slack: 0, slackVel: 0 };
   const headLen = trainLength(headTrain);
   const tailFront = flip(walk(net, s.switches, flip(t.front), headLen + COUPLER_GAP).loc);
-  const tailTrain: Train = { ...t, id: s.nextId, vehicles: tail, front: tailFront };
+  const tailTrain: Train = { ...t, id: s.nextId, vehicles: tail, front: tailFront, slack: 0, slackVel: 0, load: 0, dyn: 0 };
   const headHasLoco = head.some((v) => isLoco(v.kind));
   const a: Train = { ...headTrain, handbrake: !headHasLoco };
   const b: Train = { ...tailTrain, handbrake: headHasLoco, trainBrake: 0, indepBrake: 0 };
@@ -304,7 +400,7 @@ function moveTrain(net: Network, sw: SwitchState, t: Train, d: number): { train:
 export function stepSandbox(net: Network, s0: SandboxState, controls: Controls, dtIn: number): { state: SandboxState; events: StepEvents } {
   const dt = Math.min(Math.max(dtIn, 0), 0.1);
   const vmax = Math.max(1, ...s0.trains.map((t) => Math.abs(t.speed)));
-  const n = Math.min(40, Math.max(1, Math.ceil((vmax * dt) / 0.4)));
+  const n = Math.min(40, Math.max(Math.ceil(dt / 0.017), Math.ceil((vmax * dt) / 0.4)));
   let state = s0;
   const all: StepEvents = { slipping: false, tractive: 0 };
   for (let i = 0; i < n; i++) {
@@ -312,10 +408,18 @@ export function stepSandbox(net: Network, s0: SandboxState, controls: Controls, 
     state = r.state;
     all.slipping = r.events.slipping;
     all.tractive = r.events.tractive;
+    all.creep = r.events.creep;
+    all.amps = r.events.amps;
+    all.drawbar = r.events.drawbar;
+    if (r.events.slack && (!all.slack || r.events.slack.severity > all.slack.severity)) all.slack = r.events.slack;
     all.coupled = all.coupled ?? r.events.coupled;
     all.bufferHit = all.bufferHit || r.events.bufferHit;
   }
   return { state, events: all };
+}
+
+function approach(level: number, target: number, up: number, down: number, dt: number): number {
+  return target > level ? Math.min(target, level + up * dt) : Math.max(target, level - down * dt);
 }
 
 function substep(net: Network, s0: SandboxState, controls: Controls, dt: number): { state: SandboxState; events: StepEvents } {
@@ -324,31 +428,64 @@ function substep(net: Network, s0: SandboxState, controls: Controls, dt: number)
   for (const t0 of s0.trains) {
     const isPlayer = t0.id === s.playerTrain;
     let t: Train = { ...t0 };
+    const loco = locoOf(t);
+    const d = loco ? LOCO_DRIVE[loco.kind as EngineId] : null;
     if (isPlayer) {
       const target = controls.emergency ? 1 : controls.trainBrake;
       t.trainBrake = brakeStep(t.trainBrake, target, controls.emergency ? 2.5 : 0.35, 0.18, dt);
       t.indepBrake = brakeStep(t.indepBrake, controls.indep, 1.2, 0.9, dt);
     }
-    const f = forces(net, s.switches, t, isPlayer ? controls : null);
+    // Engine output follows the throttle at the engine's own pace; dynamic braking needs the throttle at idle.
+    const dynWanted = isPlayer && d && d.dynamicBrake > 0 && controls.notch === 0 && !controls.emergency ? controls.dynamic : 0;
+    const loadWanted = isPlayer && d && controls.reverser !== 0 && dynWanted === 0 && !controls.emergency ? controls.notch / d.notches : 0;
+    t.load = approach(t.load, loadWanted, d?.loadRate ?? 1, 0.6, dt);
+    t.dyn = approach(t.dyn, dynWanted, 0.25, 0.8, dt);
+
+    const f = forces(net, s.switches, t, isPlayer ? controls : null, s.time);
     if (isPlayer) {
       events.slipping = f.slipping;
+      events.creep = f.creep;
       events.tractive = f.tractive;
+      events.amps = f.amps;
     }
-    const mass = trainMass(t);
-    let v = t.speed;
-    if (Math.abs(v) < 0.02 && Math.abs(f.drive) <= f.brake) {
-      v = 0;
+    if (f.loco && f.cars) {
+      // Two masses joined by slack: free play, then a stiff, well-damped draft-gear spring.
+      const couplers = t.vehicles.length - 1;
+      const free = FREE_SLACK * couplers;
+      const mu = (f.loco.mass * f.cars.mass) / (f.loco.mass + f.cars.mass);
+      const w = (2 * Math.PI) / (SLACK_PERIOD_BASE + SLACK_PERIOD_PER * couplers);
+      const k = mu * w * w;
+      const cDamp = 2 * SLACK_DAMPING * mu * w;
+      const x = t.slack;
+      const over = Math.abs(x) > free ? x - Math.sign(x) * free : 0;
+      // Force the loco puts on its cars, toward the front.
+      const fc = over !== 0 ? k * over + cDamp * t.slackVel : 0;
+      const vCars = integrate(t.speed, f.cars, fc, dt);
+      const vLoco = integrate(t.speed + t.slackVel, f.loco, -fc, dt);
+      const u = vLoco - vCars;
+      const nx = x + u * dt;
+      // Report the bump when the slack takes up (enters the spring) fast enough to feel.
+      if (isPlayer && Math.abs(nx) > free && Math.abs(x) <= free && Math.abs(u) > SLACK_FELT) {
+        const locoIdx = t.vehicles.indexOf(loco!);
+        const locoAhead = locoIdx < t.vehicles.length / 2;
+        const stretching = (nx > 0) === locoAhead;
+        events.slack = { kind: stretching ? 'run-out' : 'run-in', severity: Math.abs(u) };
+      }
+      if (isPlayer) events.drawbar = (t.vehicles.indexOf(loco!) < t.vehicles.length / 2 ? 1 : -1) * fc;
+      t.speed = vCars;
+      t.slackVel = u;
+      t.slack = Math.max(-free * 4 - 0.5, Math.min(free * 4 + 0.5, nx));
     } else {
-      const before = v;
-      const dir = v !== 0 ? Math.sign(v) : Math.sign(f.drive);
-      v = v + ((f.drive - dir * f.brake) / mass) * dt;
-      if (before !== 0 && Math.sign(v) !== Math.sign(before)) v = 0;
+      const part = (f.loco ?? f.cars)!;
+      t.speed = integrate(t.speed + t.slackVel, part, 0, dt);
+      t.slack = 0;
+      t.slackVel = 0;
     }
-    t.speed = v;
-    const mv = moveTrain(net, s.switches, t, v * dt);
+    const mv = moveTrain(net, s.switches, t, t.speed * dt);
     t = mv.train;
     if (mv.blocked) {
       t.speed = 0;
+      t.slackVel = 0;
       if (isPlayer) events.bufferHit = true;
     }
     s = { ...s, switches: mv.sw, trains: s.trains.map((x) => (x.id === t.id ? t : x)) };
@@ -376,6 +513,10 @@ export function newSandbox(loco: EngineId, playerSpot: Omit<Spot, 'kinds'>, cuts
     trainBrake: 0,
     indepBrake: handbrake ? 0 : 1,
     handbrake,
+    load: 0,
+    dyn: 0,
+    slack: 0,
+    slackVel: 0,
   });
   const player = mk([loco], playerSpot, false);
   const trains = [player, ...cuts.map((c) => mk(c.kinds, c, true))];

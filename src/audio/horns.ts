@@ -184,7 +184,26 @@ function startRecordedHorn(b: Bus, id: HornId, buf: AudioBuffer): HornVoice {
   };
 }
 
+/** How many horns are sounding right now (ditch lights flash while one is). */
+let sounding = 0;
+export const hornSounding = () => sounding > 0;
+
 export function startHorn(id: HornId): HornVoice {
+  const v = startHornVoice(id);
+  sounding++;
+  let stopped = false;
+  return {
+    stop() {
+      if (!stopped) {
+        stopped = true;
+        sounding = Math.max(0, sounding - 1);
+      }
+      v.stop();
+    },
+  };
+}
+
+function startHornVoice(id: HornId): HornVoice {
   const b = bus();
   if (!b) return { stop() {} };
   void preloadSamples();

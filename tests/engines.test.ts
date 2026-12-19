@@ -14,9 +14,9 @@ const drive = (s: SandboxState, notch: number, seconds: number) => {
 };
 
 describe('engine roster', () => {
-  it('has eight engines, each fully defined', () => {
-    expect(ENGINE_ORDER).toHaveLength(8);
-    expect(new Set(ENGINE_ORDER).size).toBe(8);
+  it('has nine engines, each fully defined', () => {
+    expect(ENGINE_ORDER).toHaveLength(9);
+    expect(new Set(ENGINE_ORDER).size).toBe(9);
     for (const id of ENGINE_ORDER) {
       const e = ENGINES[id];
       expect(e.id).toBe(id);

@@ -8,7 +8,7 @@
  */
 import * as THREE from 'three';
 import { ENGINES, type EngineId } from '../content/engines';
-import { buildElectric, buildHauler, buildMogul, buildStreamliner, buildSwitcher, type Axle, type TrainSpec } from './engineModels';
+import { buildElectric, buildHauler, buildHeavy, buildMogul, buildStreamliner, buildSwitcher, type Axle, type TrainSpec } from './engineModels';
 import { MeshBuilder, makeVertexColorMaterial, xf } from './geom';
 import { GAUGE } from './track';
 
@@ -131,6 +131,7 @@ function buildRoad(colors: { body: string; trim: string; cab: string }): TrainSp
     axles: [-5.0, -3.2, 3.2, 5.0].map((x) => ({ x, r: 0.5, driven: true })),
     stack: null,
     length: 13.4,
+    exhaust: [new THREE.Vector3(-5.1, 3.8, 0), new THREE.Vector3(-4.0, 3.8, 0)],
   };
 }
 
@@ -239,16 +240,26 @@ const _q = new THREE.Quaternion();
 const _s = new THREE.Vector3();
 const _e = new THREE.Euler();
 
+/** Live engine state for effects: exhaust, fans, ditch lights. */
+export interface EngineFx {
+  /** Engine output 0..1. */
+  load: number;
+  /** Dynamic brake effort 0..1 (its blower fan spins up). */
+  dyn: number;
+  /** Horn sounding: ditch lights flash. */
+  horn: boolean;
+}
+
 export interface TrainRig {
   group: THREE.Group;
   length: number;
-  update(dt: number, speed: number, slipping: boolean, reducedMotion: boolean): void;
+  update(dt: number, speed: number, slipping: boolean, reducedMotion: boolean, fx?: EngineFx): void;
   dispose(): void;
 }
 
 const BUILDERS: Record<EngineId, (c: { body: string; trim: string; cab: string }) => TrainSpec> = {
   kettle: buildKettle, road: buildRoad, bullet: buildBullet,
-  mogul: buildMogul, switcher: buildSwitcher, streamliner: buildStreamliner, hauler: buildHauler, electric: buildElectric,
+  mogul: buildMogul, switcher: buildSwitcher, streamliner: buildStreamliner, hauler: buildHauler, electric: buildElectric, heavy: buildHeavy,
 };
 
 /**
@@ -286,6 +297,39 @@ export function createTrainRig(loco: EngineId): TrainRig {
   const smokeMat = new THREE.MeshLambertMaterial({ color: '#ece6dc', flatShading: true });
   const smoke = makePool(smokeGeo, smokeMat, 28);
   group.add(smoke.mesh);
+
+  // Diesel exhaust: darker, softer puffs whose size and rate follow the engine's load.
+  const exhaustMat = new THREE.MeshLambertMaterial({ color: '#5d5853', flatShading: true, transparent: true, opacity: 0.7, depthWrite: false });
+  const exhaust = makePool(smokeGeo, exhaustMat, 48);
+  group.add(exhaust.mesh);
+
+  // Roof fans: one shared blade geometry, a mesh per fan.
+  const fanGeo = spec.fans ? (() => {
+    const fb = new MeshBuilder();
+    for (let k = 0; k < 4; k++) fb.box(1.8, 0.03, 0.32, '#3d4043', xf(0, 0, 0, 0.25, (k * Math.PI) / 4, 0));
+    fb.cyl(0.14, 0.14, 0.08, 8, '#5a5d60', xf(0, 0.02, 0));
+    return fb.build();
+  })() : null;
+  const fans = (spec.fans ?? []).map((f) => {
+    const m = new THREE.Mesh(fanGeo!, material);
+    m.position.set(f.x, f.y, f.z);
+    m.scale.setScalar(f.r);
+    group.add(m);
+    return m;
+  });
+  let fanSpin = 0;
+
+  // Lamps: unlit and bright so they read at dusk and night.
+  const lampMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+  const lampMeshes = spec.lamps ? {
+    heads: new THREE.Mesh(spec.lamps.heads, lampMat),
+    l: new THREE.Mesh(spec.lamps.ditchL, lampMat),
+    r: new THREE.Mesh(spec.lamps.ditchR, lampMat),
+  } : null;
+  if (lampMeshes) group.add(lampMeshes.heads, lampMeshes.l, lampMeshes.r);
+  let flash = 0;
+  let exhaustAcc = 0;
+  let lastLoad = 0;
 
   const sparkGeo = new THREE.BoxGeometry(0.08, 0.08, 0.08);
   const sparkMat = new THREE.MeshBasicMaterial({ color: '#ffc24a', toneMapped: false });
@@ -360,17 +404,49 @@ export function createTrainRig(loco: EngineId): TrainRig {
   return {
     group,
     length: spec.length,
-    update(dtRaw, speedRaw, slipping, reducedMotion) {
+    update(dtRaw, speedRaw, slipping, reducedMotion, fx) {
       const dt = Math.min(Math.max(dtRaw, 0), 0.1);
       const speed = Math.max(0, Number.isFinite(speedRaw) ? speedRaw : 0);
       const wheelSpeed = slipping ? Math.max(speed * 4, 9) : speed;
       roll = (roll + wheelSpeed * dt) % 10000;
       placeWheels();
+      const load = fx?.load ?? 0;
+      const rising = load > lastLoad + 1e-4;
+      lastLoad = load;
+
+      // Radiator fans run harder with load; the last fan is the dynamic-brake blower.
+      if (fans.length) {
+        fanSpin += dt * (2 + load * 16);
+        fans.forEach((m, i) => {
+          const blower = spec.fans && i === spec.fans.length - 1 && spec.fans.length > 2;
+          m.rotation.y = blower ? (m.rotation.y + dt * (fx?.dyn ?? 0) * 30) % (Math.PI * 2) : fanSpin * (i % 2 ? 1 : -1);
+        });
+      }
+      // Ditch lights alternate while the horn sounds, otherwise steady.
+      if (lampMeshes) {
+        flash = fx?.horn ? flash + dt : 0;
+        const phase = Math.floor(flash * 3) % 2;
+        lampMeshes.l.visible = !fx?.horn || phase === 0;
+        lampMeshes.r.visible = !fx?.horn || phase === 1;
+      }
 
       if (reducedMotion) {
         killAll(smoke);
         killAll(sparks);
+        killAll(exhaust);
         return;
+      }
+      // Diesel exhaust: a light haze at idle, heavy smoke under load, a dark burst while the turbo catches up.
+      if (spec.exhaust?.length) {
+        exhaustAcc += dt * (3 + load * 22 + (rising ? 10 : 0));
+        while (exhaustAcc >= 1) {
+          exhaustAcc -= 1;
+          const e = spec.exhaust[Math.floor(Math.random() * spec.exhaust.length)] as THREE.Vector3;
+          const size = 0.35 + load * 0.95 + (rising ? 0.5 : 0);
+          spawn(exhaust, e.x + (Math.random() - 0.5) * 0.3, e.y, e.z + (Math.random() - 0.5) * 0.2,
+            -(0.2 + Math.min(speed, 30) * 0.6), 2.2 + load * 4.5 + Math.random(), (Math.random() - 0.5) * 0.4,
+            1.4 + load * 2.0 + Math.random() * 0.5, size);
+        }
       }
       // Stack smoke (steam only): faster chuffs at speed, trailing back.
       if (spec.stack) {
@@ -398,6 +474,7 @@ export function createTrainRig(loco: EngineId): TrainRig {
         }
       }
       stepPool(smoke, dt, -0.15, 0.6, true);
+      stepPool(exhaust, dt, -0.1, 1.1, true);
       stepPool(sparks, dt, 9, 0.5, false);
     },
     dispose() {
@@ -406,6 +483,10 @@ export function createTrainRig(loco: EngineId): TrainRig {
       sparkGeo.dispose();
       material.dispose();
       smokeMat.dispose();
+      exhaustMat.dispose();
+      exhaust.mesh.dispose();
+      fanGeo?.dispose();
+      lampMat.dispose();
       sparkMat.dispose();
       wheels.dispose();
       smoke.mesh.dispose();

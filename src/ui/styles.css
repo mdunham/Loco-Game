@@ -248,3 +248,10 @@ input[type='range'] { width: 100%; accent-color: var(--brass); height: 32px; }
 .overlay.job-pill strong { color: var(--brass); margin-left: 0.25rem; }
 /* The map lives bottom-left, so its tip moves up out of the way. */
 .overlay.tutorial.tut-top { bottom: auto; top: 9.4rem; z-index: 6; }
+/* Load meter and traction-control light */
+.bars span:nth-child(3) i { background: #e8c547; }
+.bars span.dyn i { background: #6fb3ff; }
+.amber { color: #ffb347; }
+/* Levers with many stops (combined throttle and dynamic brake) use smaller tick labels. */
+.lever-quadrant:has(> .lever-tick:nth-of-type(11)) .lever-tick { font-size: 0.54rem; }
+.chip.run { cursor: pointer; border: 1px dashed #8a6a48; font-family: inherit; color: inherit; }

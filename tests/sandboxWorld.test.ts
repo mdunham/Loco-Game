@@ -6,6 +6,7 @@ import { flip, walk, type Loc } from '../src/sim/sandbox/network';
 import { newSandbox, type SandboxState } from '../src/sim/sandbox/physics';
 import { SANDBOX_KEY, SANDBOX_SLOT, validateSandbox } from '../src/save/sandboxSchema';
 import { loadSlot, MemoryStore } from '../src/save/storage';
+import { asV2 } from './helpers';
 
 const len = (e: string) => net.edges.get(e)!.length;
 
@@ -37,7 +38,7 @@ const spot = (s: SandboxState, edge: string, kinds: SandboxState['trains'][numbe
   return {
     ...s,
     nextId: id + 1,
-    trains: [...s.trains, { id, vehicles: kinds.map((k, i) => ({ id: 9000 + id * 10 + i, kind: k, reversed: false })), front: { edge, s: len(edge) - 3, dir: 1 }, speed, trainBrake: 0, indepBrake: 0, handbrake: true }],
+    trains: [...s.trains, { id, vehicles: kinds.map((k, i) => ({ id: 9000 + id * 10 + i, kind: k, reversed: false })), front: { edge, s: len(edge) - 3, dir: 1 }, speed, trainBrake: 0, indepBrake: 0, handbrake: true, load: 0, dyn: 0, slack: 0, slackVel: 0 }],
   };
 };
 
@@ -91,17 +92,16 @@ describe('grade crossings', () => {
 });
 
 describe('sandbox save v2', () => {
-  it('migrates a v1 save by adding jobs and daylight', () => {
+  it('migrates a v1 save by adding jobs and daylight (then on to v3)', () => {
     const store = new MemoryStore();
-    const v2 = initialSandbox('road');
-    const v1: Record<string, unknown> = { ...v2, schemaVersion: 1 };
+    const v1: Record<string, unknown> = { ...asV2(initialSandbox('road')), schemaVersion: 1 };
     delete v1.jobs;
     delete v1.time;
     store.setItem(SANDBOX_KEY, JSON.stringify(v1));
     const r = loadSlot(store, SANDBOX_SLOT);
     expect(r.status).toBe('ok');
     if (r.status !== 'ok') return;
-    expect(r.data.schemaVersion).toBe(2);
+    expect(r.data.schemaVersion).toBe(3);
     expect(r.data.jobs).toEqual({ index: 0, done: 0 });
     expect(r.data.time).toBe('day');
   });

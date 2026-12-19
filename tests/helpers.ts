@@ -111,3 +111,17 @@ export function playRun(start: RunState, opts: PlayOptions = {}): { state: RunSt
   }
   return { state: s, steps };
 }
+
+/** A v2-shaped sandbox save made from a current state: no coal train, no engine/slack fields, no dynamic handle. */
+export function asV2(s: import('../src/sim/sandbox/physics').SandboxState): Record<string, unknown> {
+  const trains = s.trains
+    .filter((t) => !t.vehicles.every((v) => v.kind === 'coal'))
+    .map((t) => {
+      const o: Record<string, unknown> = { ...t };
+      delete o.load; delete o.dyn; delete o.slack; delete o.slackVel;
+      return o;
+    });
+  const controls: Record<string, unknown> = { ...s.controls };
+  delete controls.dynamic;
+  return { ...s, schemaVersion: 2, trains, controls };
+}
