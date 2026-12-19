@@ -32,7 +32,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,webp,glb,woff2,mp3}'],
         // The diesel set and the ambience load on demand (lazy in the sample manifest), so it is
         // not precached; once fetched it is kept for offline play.
-        globIgnores: ['**/audio/diesel-*.mp3', '**/audio/amb-*.mp3'],
+        globIgnores: ['**/audio/diesel-*.mp3', '**/audio/amb-*.mp3', '**/art/og-image.jpg'],
         runtimeCaching: [
           {
             urlPattern: /\/audio\/(diesel|amb)-[\w-]+\.mp3$/,
