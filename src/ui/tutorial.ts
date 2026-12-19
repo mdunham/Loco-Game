@@ -58,7 +58,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   },
   {
     title: 'The big map',
-    text: 'Tap the little map to make it big. On the big map, tap a dot to throw that switch (green = straight through, gold = turned). Tap the map again to shrink it; 🗺 at the top hides it.',
+    text: 'Tap the little map (bottom left) to open it big, then tap a dot to throw that switch: green goes straight, gold turns off. Tap the map again to shrink it.',
     target: 'map',
     done: null,
   },

@@ -587,6 +587,8 @@ function Minimap({ state, onThrow, big, onResize, coach = false }: { state: Sand
             e.stopPropagation();
             onThrow(id);
           }}>
+            {/* A finger-sized invisible target around each dot on the big map. */}
+            {big && <circle cx={n.x} cy={n.z} r={58} className="hit" />}
             <circle cx={n.x} cy={n.z} r={big ? 24 : 18} className={st ? 'rev' : 'norm'} />
             <title>{SWITCH_NAMES[id]?.name}: {SWITCH_NAMES[id]?.legs[st]}</title>
           </g>
