@@ -212,3 +212,15 @@ Deployed with the static-site-archive deploy (job succeeded 19:00:11Z); live HTM
 | Deploy | Hostinger job 01a28cce… succeeded 05:38:11Z; live `index-CS2qw66V.js` matches the build; same 15 s drive on the live site: 169 → 56 calls/s, no console errors |
 | Glitches by ear on a real laptop | NOT TESTED (owner to confirm) |
 
+
+## 2026-12-19 (session 8): meters counter and title, deployed 9c4c6eb, all observed in this session
+
+| Check | Result |
+|---|---|
+| `npm run typecheck` / `npm run lint` / `npm test` / `npm run build` | Pass / Pass / 19 files, 292 tests (new `meters.test.ts`) / Pass |
+| `meters.php` under `php -S` 8.3 | GET total; first post 2,500 accepted; post within 15 s → 429; m ≤ 0 or junk → 400; foreign Origin → 403; post 5,000 after 18 s → 1,440 added (80 m/s cap) |
+| Whole loop, headless Chromium against `php -S` | 30 s drive posted 356 m; title (iPhone 13) showed 0000356, no errors |
+| Deploy | Hostinger job 01a28cd8… succeeded 05:48:49Z; live `index-c3FQTnX2.js` matches the build |
+| Live endpoint | GET → `{"total":0}` with `Cache-Control: no-store`; POST m = -1 → 400; foreign Origin → 403 (no test meters were added to the live total) |
+| Live title, iPhone 13 emulation | "🚂 Play now", odometer 0000000, Saves & settings; story buttons hidden; no errors |
+| Host facts | PHP 8.3.38; deploys don't delete files they don't contain; `loco-data/` beside public_html is writable by PHP |
