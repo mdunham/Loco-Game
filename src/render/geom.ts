@@ -92,6 +92,17 @@ export class MeshBuilder {
     return this.add(g, color);
   }
 
+  /** Raw triangles with per-vertex colours (rgb 0..1), for bulk items like ties. */
+  coloredTris(positions: number[], colors: number[]): this {
+    if (positions.length === 0) return this;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    g.computeVertexNormals();
+    g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    this.parts.push(g);
+    return this;
+  }
+
   box(w: number, h: number, d: number, color: THREE.ColorRepresentation | ColorFn, m?: THREE.Matrix4): this {
     return this.add(new THREE.BoxGeometry(w, h, d), color, m);
   }
@@ -144,6 +155,29 @@ export class MeshBuilder {
     merged.computeBoundingSphere();
     merged.computeBoundingBox();
     return merged;
+  }
+}
+
+/**
+ * Splits static geometry into square tiles so the camera can frustum-cull
+ * what it can't see: one MeshBuilder (one draw call) per tile.
+ */
+export class TiledBuilder {
+  private tiles = new Map<string, MeshBuilder>();
+  constructor(readonly size: number) {}
+
+  at(x: number, z: number): MeshBuilder {
+    const k = `${Math.floor(x / this.size)},${Math.floor(z / this.size)}`;
+    let b = this.tiles.get(k);
+    if (!b) this.tiles.set(k, (b = new MeshBuilder()));
+    return b;
+  }
+
+  build(): THREE.BufferGeometry[] {
+    const out: THREE.BufferGeometry[] = [];
+    for (const b of this.tiles.values()) if (b.size > 0) out.push(b.build());
+    this.tiles.clear();
+    return out;
   }
 }
 

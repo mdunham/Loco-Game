@@ -13,7 +13,10 @@ import { YARD_PALETTE as P } from './palette';
 import { addTrack, GAUGE, RAIL_TOP, type PathFn } from './track';
 import { gable, pine, rock, tree, tuft } from './yardWorld';
 
-export const WORLD_BOUNDS = { x0: -1040, x1: 1160, z0: -640, z1: 540 };
+export const WORLD_BOUNDS = { x0: -1260, x1: 1360, z0: -900, z1: 540 };
+
+/** Static geometry is split into square tiles this big so off-screen parts are culled. */
+export const TILE = 450;
 
 interface TrackIndex {
   cell: number;
@@ -56,7 +59,7 @@ function hills(x: number, z: number): number {
   const base = 5 * Math.sin(x / 95) * Math.cos(z / 120) + 3 * Math.sin((x + z) / 63) + 2 * Math.cos((x - 2 * z) / 140);
   // Higher ground to the north (the summit side), and a ridge ring at the edges.
   const north = Math.max(0, (-z - 100) / 40);
-  const edge = Math.max(0, Math.hypot(x / 1150, z / 590) - 0.86) * 120;
+  const edge = Math.max(0, Math.hypot(x / 1330, (z + 180) / 730) - 0.9) * 120;
   return base + north + edge + 4;
 }
 
@@ -72,6 +75,49 @@ export function makeHeightFn(net: Network) {
   };
 }
 
+/**
+ * Split a merged, non-indexed geometry into square tiles by triangle centroid,
+ * so each tile is its own mesh and the camera culls the ones it can't see.
+ */
+export function splitIntoTiles(geo: THREE.BufferGeometry, size = TILE): THREE.BufferGeometry[] {
+  const pos = geo.getAttribute('position');
+  const nor = geo.getAttribute('normal');
+  const col = geo.getAttribute('color');
+  const buckets = new Map<string, number[]>();
+  for (let t = 0; t < pos.count; t += 3) {
+    const cx = (pos.getX(t) + pos.getX(t + 1) + pos.getX(t + 2)) / 3;
+    const cz = (pos.getZ(t) + pos.getZ(t + 1) + pos.getZ(t + 2)) / 3;
+    const k = `${Math.floor(cx / size)},${Math.floor(cz / size)}`;
+    let list = buckets.get(k);
+    if (!list) buckets.set(k, (list = []));
+    list.push(t);
+  }
+  const out: THREE.BufferGeometry[] = [];
+  for (const tris of buckets.values()) {
+    const n = tris.length * 3;
+    const p = new Float32Array(n * 3);
+    const nn = new Float32Array(n * 3);
+    const c = new Float32Array(n * 3);
+    let o = 0;
+    for (const t of tris) {
+      for (let v = t; v < t + 3; v++) {
+        p[o] = pos.getX(v); p[o + 1] = pos.getY(v); p[o + 2] = pos.getZ(v);
+        nn[o] = nor.getX(v); nn[o + 1] = nor.getY(v); nn[o + 2] = nor.getZ(v);
+        c[o] = col.getX(v); c[o + 1] = col.getY(v); c[o + 2] = col.getZ(v);
+        o += 3;
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nn, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    g.computeBoundingSphere();
+    out.push(g);
+  }
+  geo.dispose();
+  return out;
+}
+
 export function buildSandboxTrack(net: Network): THREE.BufferGeometry {
   const b = new MeshBuilder();
   const rng = makeRng(77);
@@ -80,7 +126,7 @@ export function buildSandboxTrack(net: Network): THREE.BufferGeometry {
       const p = poseAt(net, id, d);
       return { x: p.x, y: p.y, z: p.z, heading: p.heading };
     };
-    addTrack(b, path, 0, e.length, { step: 3, tieSpacing: 1.1, rng });
+    addTrack(b, path, 0, e.length, { step: 3, tieSpacing: 1.2, rng });
   }
   // Buffer stops at every dead end.
   for (const [id, l] of net.links) {
@@ -99,13 +145,19 @@ export function buildSandboxTrack(net: Network): THREE.BufferGeometry {
   return b.build();
 }
 
+/** Building plots (x0, x1, z0, z1) where no trees or rocks grow. */
+const KEEP_CLEAR: [number, number, number, number][] = [
+  [410, 470, -756, -730], [-520, -240, -752, -728], [1040, 1345, -385, -225],
+  [-1075, -960, -445, -255], [918, 955, -125, -5],
+];
+
 export function buildSandboxScenery(net: Network, height: (x: number, z: number) => number): THREE.BufferGeometry {
   const b = new MeshBuilder();
   const rng = makeRng(4242);
   const ix = indexTrack(net);
   const { x0, x1, z0, z1 } = WORLD_BOUNDS;
   groundPatch(b, {
-    x0, x1, z0, z1, segX: 200, segZ: 108,
+    x0, x1, z0, z1, segX: 210, segZ: 116,
     height,
     color: (x, _y, z) => {
       const d = nearestTrack(ix, x, z, 1).d;
@@ -218,6 +270,71 @@ export function buildSandboxScenery(net: Network, height: (x: number, z: number)
       b.cone(r, r * 0.55, 10, '#1a1817', xf(x, height(x, z) + r * 0.27, z));
     }
   }
+  // Hollis classification yard: yard office south of the main, light towers along the north edge.
+  {
+    const ox = 440;
+    const oz = -744;
+    const y = 14;
+    b.box(16, 4.5, 7, '#8a6a4a', xf(ox, y + 2.25, oz));
+    gable(b, 16.6, 7.6, 2, '#4a3b33', ox, y + 4.5, oz);
+    b.box(4, 2.6, 4, '#8a6a4a', xf(ox + 5, y + 5.8, oz)); // tower cab for the yardmaster
+    b.box(4.6, 0.3, 4.6, '#4a3b33', xf(ox + 5, y + 7.25, oz));
+    for (const x of [280, 440, 600]) {
+      b.cyl(0.25, 0.35, 22, 6, '#6e6a64', xf(x, y + 11, -824));
+      b.box(3.2, 1.2, 0.8, '#3a3836', xf(x, y + 22, -823));
+    }
+  }
+  // Northgate station: side platform and station house south of platform 1, an island platform
+  // with a canopy between platforms 1 and 2.
+  {
+    const y = 16;
+    const cx = -380;
+    b.box(230, 0.9, 6, '#b9a88a', xf(cx, y + 0.45, -755));
+    b.box(220, 0.9, 12.4, '#b9a88a', xf(cx, y + 0.45, -768));
+    for (let x = cx - 90; x <= cx + 90; x += 15) b.cyl(0.18, 0.18, 4, 6, '#4a3b33', xf(x, y + 2.9, -768));
+    b.box(190, 0.3, 8, '#7a3b2a', xf(cx, y + 5, -768));
+    b.box(34, 7, 11, '#a5714a', xf(cx, y + 3.5, -743));
+    gable(b, 35, 11.6, 3.4, '#4a3b33', cx, y + 7, -743);
+    b.box(5, 6, 5, '#a5714a', xf(cx, y + 11.5, -743)); // clock tower
+    b.cone(4, 4, 4, '#4a3b33', xf(cx, y + 16.5, -743, 0, Math.PI / 4, 0));
+    b.cyl(1.2, 1.2, 0.2, 12, '#f2efe6', xf(cx, y + 12, -745.6, Math.PI / 2, 0, 0));
+  }
+  // Ironworks: lumber mill (north), scrap yard (middle), chemical plant (south).
+  {
+    const y = 6;
+    b.box(70, 9, 16, '#8a6a48', xf(1165, y + 4.5, -358));
+    gable(b, 70.6, 16.6, 3.5, '#4a3b33', 1165, y + 9, -358, 0);
+    b.cyl(0.9, 0.9, 16, 8, '#6e6a64', xf(1120, y + 13, -362));
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 3 - (i % 2); j++) b.cylX(0.55, 12, 7, '#9a7048', 1245 + i * 0.1, y + 0.6 + j * 1.05, -356 + i * 1.2 + (j % 2) * 0.5);
+    for (let i = 0; i < 5; i++) b.cylX(0.5, 11, 7, '#7e5a3a', 1225, y + 0.55, -364 + i * 1.05);
+    for (const [x, z, r] of [[1285, -300, 9], [1300, -314, 6], [1272, -286, 6], [1310, -292, 5]] as const) b.cone(r, r * 0.7, 7, '#6a4e3a', xf(x, y + r * 0.33, z));
+    b.box(1.4, 14, 1.4, '#c7942f', xf(1268, y + 7, -316));
+    b.box(16, 1.2, 1.2, '#c7942f', xf(1262, y + 14, -316));
+    for (const [x, r] of [[1150, 7], [1180, 6], [1206, 6], [1232, 5]] as const) {
+      b.cyl(r, r, 13, 14, '#d9d4c8', xf(x, y + 6.5, -240));
+      b.cyl(r * 0.6, r, 1.2, 14, '#b8b2a4', xf(x, y + 13.6, -240));
+    }
+    b.box(130, 0.5, 0.5, '#8a8f94', xf(1195, y + 5.5, -254));
+    for (let x = 1135; x <= 1255; x += 15) b.box(0.3, 5.5, 0.3, '#8a8f94', xf(x, y + 2.75, -254));
+  }
+  // Power plant beside its spur on the west line: turbine hall, stack, cooling tower, coal pile.
+  {
+    const y = height(-1040, -370);
+    b.box(32, 18, 46, '#9a8f80', xf(-1045, y + 9, -370));
+    gable(b, 46.6, 32.6, 4, '#4a4440', -1045, y + 18, -370, Math.PI / 2);
+    b.cyl(2.2, 3.2, 60, 12, '#b8b2a4', xf(-1030, y + 30, -415));
+    for (const k of [0, 1]) b.cyl(1.8 + 0.5 * k, 1.8 + 0.5 * k, 1, 12, '#b8232f', xf(-1030, y + 52 + k * 4, -415));
+    b.cyl(11, 15, 30, 18, '#cfcac0', xf(-985, height(-985, -320) + 15, -320));
+    for (const [x, z, r] of [[-1066, -300, 13], [-1062, -280, 9]] as const) b.cone(r, r * 0.6, 9, '#1a1817', xf(x, y + r * 0.25, z));
+  }
+  // Cold storage: a long white warehouse with a loading dock along the spur.
+  {
+    const y = 2.5;
+    b.box(20, 9, 110, '#e6e1d2', xf(935, y + 4.5, -65));
+    b.box(3.4, 1.1, 110, '#9a948a', xf(923.3, y + 0.55, -65));
+    b.box(21, 0.5, 111, '#6f7a8a', xf(935, y + 9.25, -65));
+    for (let z = -110; z <= -20; z += 30) b.box(3, 2.4, 3, '#8a9aa8', xf(940, y + 10.7, z));
+  }
   // Lookout: a little stone shelter inside the wye.
   {
     const w = net.nodes.get('WA')!;
@@ -268,12 +385,13 @@ export function buildSandboxScenery(net: Network, height: (x: number, z: number)
       const x = range(rng, x0 + 20, x1 - 20);
       const z = range(rng, z0 + 20, z1 - 20);
       if (nearestTrack(ix, x, z, 1).d < minD) continue;
+      if (KEEP_CLEAR.some(([ax, bx, az, bz]) => x > ax && x < bx && z > az && z < bz)) continue;
       fn(x, height(x, z), z);
     }
   };
-  place(260, 14, (x, y, z) => (z < -150 ? pine(b, rng, x, y, z, P.tree, P.trunk, range(rng, 0.9, 1.6)) : tree(b, rng, x, y, z, P.tree, P.trunk, range(rng, 0.8, 1.4))));
-  place(700, 6, (x, y, z) => tuft(b, rng, x, y, z, P.grass, range(rng, 0.8, 1.6)));
-  place(90, 10, (x, y, z) => rock(b, rng, x, y, z, P.rock, range(rng, 0.6, 2)));
+  place(420, 14, (x, y, z) => (z < -150 ? pine(b, rng, x, y, z, P.tree, P.trunk, range(rng, 0.9, 1.6)) : tree(b, rng, x, y, z, P.tree, P.trunk, range(rng, 0.8, 1.4))));
+  place(1000, 6, (x, y, z) => tuft(b, rng, x, y, z, P.grass, range(rng, 0.8, 1.6)));
+  place(140, 10, (x, y, z) => rock(b, rng, x, y, z, P.rock, range(rng, 0.6, 2)));
   return b.build();
 }
 
@@ -314,6 +432,38 @@ export function buildCar(kind: CarKind): THREE.BufferGeometry {
       b.box(L * 0.35, 1.1, 2.2, '#8a7a5c', xf(-L * 0.2, 1.95, 0));
       b.box(L * 0.3, 0.8, 2.0, '#5b6a73', xf(L * 0.22, 1.8, 0));
       break;
+    case 'gondola':
+      // Low open car with ribbed sides and a load of scrap showing over the top.
+      b.box(L, 1.4, 3.0, c, xf(0, 2.0, 0));
+      for (let x = -L / 2 + 0.8; x <= L / 2 - 0.6; x += 1.4) for (const z of [-1.52, 1.52]) b.box(0.12, 1.4, 0.06, '#3d4630', xf(x, 2.0, z));
+      b.box(L - 0.5, 0.3, 2.7, '#5a4436', xf(0, 2.6, 0));
+      for (const x of [-L * 0.3, 0, L * 0.28]) b.ico(0.8, '#6a4e3a', xf(x, 2.8, 0, x, 1, 0, 1.6, 0.45, 1.2));
+      break;
+    case 'grain':
+      // Covered hopper: rounded roof with hatches, three bays underneath.
+      b.box(L, 2.6, 3.0, c, xf(0, 2.95, 0));
+      b.cylX(1.5, L, 12, c, 0, 4.1, 0);
+      b.box(L - 1, 0.2, 0.7, '#9a8f78', xf(0, 5.55, 0));
+      for (const bx of [-L * 0.3, 0, L * 0.3]) for (const sx of [-1, 1]) b.box(1.7, 0.1, 2.6, c, xf(bx + sx * 0.6, 1.35, 0, 0, 0, sx * 0.75));
+      break;
+    case 'reefer':
+      // Refrigerator car: white insulated box with a plug door and an end cooling unit.
+      b.box(L, 3.0, 2.9, c, xf(0, 2.7, 0));
+      b.box(L + 0.05, 0.12, 3.0, '#b8b2a4', xf(0, 4.25, 0));
+      for (const z of [-1.47, 1.47]) b.box(2.6, 2.6, 0.06, '#cfc9b8', xf(0, 2.6, z));
+      for (const z of [-1.48, 1.48]) b.box(L - 1, 0.35, 0.04, '#2f5a8a', xf(0, 3.6, z));
+      b.box(0.5, 1.6, 2.2, '#6e6a64', xf(L / 2 - 0.4, 3.0, 0));
+      break;
+    case 'coach': {
+      // Passenger coach: long green body, window band, roof and end vestibules.
+      b.box(L, 2.8, 3.0, c, xf(0, 2.7, 0));
+      b.cylX(1.55, L - 0.2, 12, '#3a3a38', 0, 3.6, 0);
+      b.box(L - 0.3, 0.3, 2.9, '#3a3a38', xf(0, 4.05, 0));
+      for (let x = -L / 2 + 2.2; x <= L / 2 - 2.2; x += 1.6) for (const z of [-1.52, 1.52]) b.box(1.0, 0.8, 0.05, '#ffe7a3', xf(x, 3.15, z));
+      for (const z of [-1.53, 1.53]) b.box(L - 0.4, 0.12, 0.04, '#d8c040', xf(0, 2.55, z));
+      for (const sx of [-1, 1]) b.box(0.5, 2.6, 2.2, '#2a2826', xf(sx * (L / 2 - 0.2), 2.6, 0));
+      break;
+    }
     case 'coal': {
       // Loaded unit-train hopper: tall ribbed sides, sloped bays below, a heaped load of coal.
       const body = '#3f3a36';

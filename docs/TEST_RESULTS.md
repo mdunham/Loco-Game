@@ -1,5 +1,18 @@
 # Test results
 
+
+## 2026-12-19, session 8: joined-up railroad and switch UX (observed in this session)
+
+| Check | Result |
+|---|---|
+| `npm run typecheck`, `npm run lint` | Pass |
+| `npm test` | Pass: 17 files, 285 tests (new: grand loop, Summit cutoff both ways, every Hollis track runs through, dead ends only at industries/sidings, industries on real edges, v3→v4 migration keeps trains put and adds the new cars) |
+| `npm run build` | Pass; SandboxScene chunk 37 kB |
+| World build (node, desktop CPU) | Scenery 280 ms / 87k triangles, track 158 ms / 271k triangles, split into 45 tiles in 75 ms. Before: 226 ms + 165 ms for 215k triangles in 2 always-drawn meshes |
+| Headless Chromium, iPhone 13 emulation | Yard loads with no page errors; switch card shows facing and trailing switches with the right-hand diagram; big map opens near the train with the blue route and set-leg stubs; 🔍 shows the whole railroad with all new places labelled |
+| Headless Chromium, 1280×800 | Switch stands render (gold/green targets) with arrows on the track; tapping the Coldwater junction stand threw it (toast "Coldwater junction: set for Main line", target and card turned green) |
+| Real phone frame rate, sound, feel | NOT TESTED |
+
 ## 2026-12-18 (session 1), all observed in this session
 
 | Check | Result |

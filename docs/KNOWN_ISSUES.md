@@ -12,7 +12,9 @@
 - Recorded sounds were chosen from spectra and level analysis; the mix (relative volumes, engine pitch range) is NOT TESTED by ear in this environment. Tune the gains in `horns.ts` (HORN_SAMPLE_MIX) and `trainAudio.ts` if anything is too loud or quiet.
 - The Road uses one recorded engine (idle and running loops) pitched across notches, not a recording per notch; no CC0 per-notch EMD recordings were found (the ones on freesound are synthesized).
 - Bullet still uses synthesized traction motors and inverter whine; only its horn is recorded.
-- Sandbox: switch stands/levers aren't drawn in 3D yet (switches are thrown from the HUD pill or the big map).
+- Sandbox: on phones the HUD (switch card, job pill) covers the track 30-60 m ahead in chase view, so the route arrows show best as the train gets close or from the orbit camera.
+- Sandbox: the new network's frame rate on a real phone is NOT TESTED (about 360k triangles in 45 tiles; only tiles in view are drawn).
+- Sandbox: Hollis ladder switches are 45 m apart, so on the big map use 🔍 Near my train to tap them; on the whole-railroad view their dots overlap.
 - Sandbox save isn't included in JSON export/import yet (export covers profile and run).
 - Haptics (`navigator.vibrate`) don't exist on iPhone Safari; levers still click audibly.
 - iPhone audio fix (gesture unlock, playback session, silent-switch workaround) is NOT TESTED on a real iPhone; headless Chromium with iPhone emulation only shows it runs without errors. Playback session pauses other apps' music while Loco makes sound.

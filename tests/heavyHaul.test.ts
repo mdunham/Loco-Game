@@ -113,7 +113,7 @@ describe('sandbox save v3', () => {
     const r = loadSlot(store, SANDBOX_SLOT);
     expect(r.status).toBe('ok');
     if (r.status !== 'ok') return;
-    expect(r.data.schemaVersion).toBe(3);
+    expect(r.data.schemaVersion).toBe(4);
     expect(r.data.controls.dynamic).toBe(0);
     for (const t of r.data.trains) expect([t.load, t.dyn, t.slack, t.slackVel]).toEqual([0, 0, 0, 0]);
     const coal = r.data.trains.filter((t) => t.vehicles.every((v) => v.kind === 'coal'));

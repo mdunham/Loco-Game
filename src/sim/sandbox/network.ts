@@ -273,3 +273,56 @@ export function switchAhead(net: Network, loc: Loc, maxDist: number): SwitchAhea
   }
   return null;
 }
+
+/**
+ * Points every `step` metres along the route from `loc` (following switch
+ * states), from `from` to `to` metres ahead. Stops early at a buffer stop.
+ */
+export function routePoints(net: Network, sw: SwitchState, loc: Loc, from: number, to: number, step: number): Pose[] {
+  const out: Pose[] = [];
+  let at = walk(net, sw, loc, from);
+  if (at.blocked > 0) return out;
+  for (let d = from; d <= to; d += step) {
+    out.push(locPose(net, at.loc));
+    at = walk(net, sw, at.loc, step);
+    if (at.blocked > 0) break;
+  }
+  return out;
+}
+
+/**
+ * Where a switch stand goes: beside the trunk, a few metres back from the
+ * points, on the side away from the diverging leg. Also the heading of the trunk.
+ */
+export function switchStandSpot(net: Network, node: string): { x: number; y: number; z: number; heading: number } {
+  const n = net.nodes.get(node)!;
+  const swi = net.switches.get(node)!;
+  // Trunk direction points away from the legs.
+  const h = swi.side === 'fwd' ? n.heading + Math.PI : n.heading;
+  const fx = Math.cos(h);
+  const fz = -Math.sin(h);
+  // Which side does the diverging leg (1) bend to? Look a little way down it.
+  const leg = net.edges.get(swi.legs[1])!;
+  const far = leg.def.a === node ? leg.pts[Math.floor(leg.pts.length / 4)]! : leg.pts[Math.floor((leg.pts.length * 3) / 4)]!;
+  const lx = -fz;
+  const lz = fx;
+  const side = (far.x - n.x) * lx + (far.z - n.z) * lz > 0 ? -1 : 1;
+  return { x: n.x + fx * 5 + lx * 3.2 * side, y: n.y, z: n.z + fz * 5 + lz * 3.2 * side, heading: h };
+}
+
+/**
+ * Which way the diverging leg (leg 1) of a switch bends for a train running
+ * through the points from the trunk: -1 left, 1 right (top-down, looking the
+ * way the train goes).
+ */
+export function divergingSide(net: Network, node: string): -1 | 1 {
+  const n = net.nodes.get(node)!;
+  const swi = net.switches.get(node)!;
+  const h = swi.side === 'fwd' ? n.heading : n.heading + Math.PI;
+  const dx = Math.cos(h);
+  const dz = -Math.sin(h);
+  const leg = net.edges.get(swi.legs[1])!;
+  const far = leg.def.a === node ? leg.pts[Math.floor(leg.pts.length / 3)]! : leg.pts[Math.floor((leg.pts.length * 2) / 3)]!;
+  // Left of the travel direction in x-right, z-down map space is (dz, -dx).
+  return (far.x - n.x) * dz + (far.z - n.z) * -dx > 0 ? -1 : 1;
+}

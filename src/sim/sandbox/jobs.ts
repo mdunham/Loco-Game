@@ -26,7 +26,23 @@ export const JOBS: JobDef[] = [
   { kind: 'caboose', count: 1, industry: 'coldwater' },
   { kind: 'hopper', count: 2, industry: 'elevator' },
   { kind: 'flat', count: 2, industry: 'oil' },
+  // v4: the north line, Hollis, Northgate and Ironworks
+  { kind: 'coach', count: 3, industry: 'platform' },
+  { kind: 'gondola', count: 2, industry: 'scrap' },
+  { kind: 'tank', count: 3, industry: 'chemical' },
+  { kind: 'reefer', count: 2, industry: 'cold' },
+  { kind: 'flat', count: 2, industry: 'lumber' },
+  { kind: 'hopper', count: 3, industry: 'power' },
+  { kind: 'grain', count: 2, industry: 'elevator' },
+  { kind: 'boxcar', count: 3, industry: 'hollis3' },
+  { kind: 'caboose', count: 1, industry: 'hollis2' },
+  { kind: 'gondola', count: 3, industry: 'lumber' },
+  { kind: 'reefer', count: 2, industry: 'platform' },
+  { kind: 'tank', count: 2, industry: 'hollis2' },
 ];
+
+/** First job added with the v4 railroad (v3 saves jump here so the new places show up). */
+export const FIRST_V4_JOB = 10;
 
 export interface JobsState {
   /** Index into JOBS of the current job. */
@@ -80,7 +96,7 @@ export function checkJobs(net: Network, s: SandboxState, jobs: JobsState): { job
 
 export function describeJob(job: JobDef): string {
   const name = VEHICLES[job.kind].name.toLowerCase();
-  const plural = job.count === 1 ? name : name === 'caboose' ? 'cabooses' : `${name}s`;
+  const plural = job.count === 1 ? name : name === 'caboose' ? 'cabooses' : name === 'coach' ? 'coaches' : `${name}s`;
   return `Spot ${job.count} ${plural} at ${industryOf(job.industry).name}`;
 }
 

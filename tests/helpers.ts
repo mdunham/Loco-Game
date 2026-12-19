@@ -113,7 +113,20 @@ export function playRun(start: RunState, opts: PlayOptions = {}): { state: RunSt
 }
 
 /** A v2-shaped sandbox save made from a current state: no coal train, no engine/slack fields, no dynamic handle. */
-export function asV2(s: import('../src/sim/sandbox/physics').SandboxState): Record<string, unknown> {
+/** Edges that arrived with sandbox v4 (the joined-up railroad). */
+export const V4_EDGES = new Set([
+  'x1', 'x2', 'x3', 'x4', 'f1', 'f2', 'i1', 'i2', 'i3', 'sa1', 'sa2', 'sb1', 'sb2',
+  'n1', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7', 'hy1', 'hy2', 'hy3', 'hy4', 'ht1', 'ht2', 'ht3', 'ht4',
+  'hw1', 'hw2', 'hw3', 'hw4', 'u1', 'g1', 'g2', 'g3', 'g4', 'g5', 'p1', 'p2',
+]);
+
+/** A v4 world as a v3 save would hold it: no cars on track that v3 didn't have. */
+export function asV3(s: import('../src/sim/sandbox/physics').SandboxState): import('../src/sim/sandbox/physics').SandboxState {
+  return { ...s, schemaVersion: 3, trains: s.trains.filter((t) => !V4_EDGES.has(t.front.edge)) };
+}
+
+export function asV2(s0: import('../src/sim/sandbox/physics').SandboxState): Record<string, unknown> {
+  const s = asV3(s0);
   const trains = s.trains
     .filter((t) => !t.vehicles.every((v) => v.kind === 'coal'))
     .map((t) => {

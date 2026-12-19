@@ -4,7 +4,7 @@
  * Units are ~metres. The rail top sits at RAIL_TOP above the path's y.
  */
 import * as THREE from 'three';
-import { MeshBuilder, makeRng, xf, type Rng } from './geom';
+import { MeshBuilder, makeRng, type Rng } from './geom';
 
 export const GAUGE = 1.5;
 export const BALLAST_TOP = 0.28;
@@ -88,13 +88,38 @@ export function addTrack(b: MeshBuilder, path: PathFn, from: number, to: number,
     }
   }
   if (opts.ties !== false) {
+    // Ties are the bulk of the track, so they are written as raw triangles
+    // (top, sides and ends; no bottom) instead of one BoxGeometry each.
     const rng = opts.rng ?? makeRng(7);
     const spacing = opts.tieSpacing ?? 0.8;
+    const pos: number[] = [];
+    const col: number[] = [];
+    const c = new THREE.Color();
+    const y0 = BALLAST_TOP - 0.01;
+    const y1 = TIE_TOP + 0.01;
     for (let d = from + (opts.tieOffset ?? spacing / 2); d < to; d += spacing) {
       const p = path(d);
-      const col = TRACK_COLORS.ties[Math.floor(rng() * TRACK_COLORS.ties.length) % TRACK_COLORS.ties.length] as string;
-      const jitter = (rng() - 0.5) * 0.06;
-      b.box(0.3, TIE_TOP - BALLAST_TOP + 0.02, 2.6, col, xf(p.x, p.y + (BALLAST_TOP + TIE_TOP) / 2 - 0.01, p.z, 0, p.heading + jitter, 0));
+      c.set(TRACK_COLORS.ties[Math.floor(rng() * TRACK_COLORS.ties.length) % TRACK_COLORS.ties.length] as string);
+      const h = p.heading + (rng() - 0.5) * 0.06;
+      const fx = Math.cos(h) * 0.15;
+      const fz = -Math.sin(h) * 0.15;
+      const lx = Math.sin(h) * 1.3;
+      const lz = Math.cos(h) * 1.3;
+      // Corners: a = back-left, b = front-left, c = front-right, d = back-right (left = -lateral).
+      const q = [
+        [p.x - fx - lx, p.z - fz - lz], [p.x + fx - lx, p.z + fz - lz],
+        [p.x + fx + lx, p.z + fz + lz], [p.x - fx + lx, p.z - fz + lz],
+      ] as const;
+      const top = (i: number) => [q[i]![0], p.y + y1, q[i]![1]];
+      const bot = (i: number) => [q[i]![0], p.y + y0, q[i]![1]];
+      const quad = (A: number[], B: number[], C: number[], D: number[]) => pos.push(...A, ...B, ...C, ...A, ...C, ...D);
+      quad(top(0), top(3), top(2), top(1));
+      quad(bot(1), top(1), top(2), bot(2)); // front
+      quad(bot(3), top(3), top(0), bot(0)); // back
+      quad(bot(0), top(0), top(1), bot(1)); // left end
+      quad(bot(2), top(2), top(3), bot(3)); // right end
+      for (let k = 0; k < 30; k++) col.push(c.r, c.g, c.b);
     }
+    b.coloredTris(pos, col);
   }
 }

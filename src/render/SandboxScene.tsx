@@ -8,12 +8,15 @@ import { ENGINES, type EngineId } from '../content/engines';
 import type { Network } from '../sim/sandbox/network';
 import { allPlacements, crossingActive, crossingSpots } from '../sim/sandbox/crossings';
 import { placeVehicles, type SandboxState, type TimeOfDay, type VehiclePlacement } from '../sim/sandbox/physics';
-import { LocoCanvas, SkyDome, SunRig, damp, useDisposeOnChange, useVertexColorMaterial } from './common';
+import { LocoCanvas, SkyDome, SunRig, damp, useVertexColorMaterial } from './common';
 import { YARD_PALETTE as P } from './palette';
-import { RAIL_TOP } from './track';
 import { TrainModel } from './TrainModel';
 import type { EngineFx } from './trainRig';
-import { buildCar, buildSandboxScenery, buildSandboxTrack, makeHeightFn } from './sandboxWorld';
+import { buildCar, buildSandboxScenery, buildSandboxTrack, makeHeightFn, splitIntoTiles } from './sandboxWorld';
+import { SwitchMarkers } from './SwitchMarkers';
+
+/** Instances per car kind (a save holds at most 120 vehicles in all). */
+const CARS_PER_KIND = 64;
 
 export type CameraMode = 'chase' | 'cab' | 'orbit';
 
@@ -34,6 +37,8 @@ export interface SandboxSceneProps {
   fxRef?: MutableRefObject<EngineFx>;
   /** Slack bumps: set to the bump's size; the cab and chase cameras shake and it decays. */
   joltRef?: MutableRefObject<number>;
+  /** Tapping a 3D switch stand throws that switch. */
+  onThrow?: (node: string) => void;
 }
 
 /** Sky, sun and fog for each time of day. */
@@ -75,19 +80,18 @@ function wetLight(l: (typeof LIGHTING)[TimeOfDay], weather: 'clear' | 'rain' | '
   };
 }
 
-function World({ net, simRef, speedRef, locoKind, slipping, camera, reducedMotion, time, weather = 'clear', fxRef, joltRef }: SandboxSceneProps) {
+function World({ net, simRef, speedRef, locoKind, slipping, camera, reducedMotion, time, weather = 'clear', fxRef, joltRef, onThrow }: SandboxSceneProps) {
   const material = useVertexColorMaterial();
   const height = useMemo(() => makeHeightFn(net), [net]);
-  const scenery = useMemo(() => buildSandboxScenery(net, height), [net, height]);
-  const track = useMemo(() => buildSandboxTrack(net), [net]);
+  // Static world, split into tiles so only what's in view is drawn.
+  const tiles = useMemo(() => [...splitIntoTiles(buildSandboxScenery(net, height)), ...splitIntoTiles(buildSandboxTrack(net))], [net, height]);
+  useEffect(() => () => tiles.forEach((g) => g.dispose()), [tiles]);
   const cars = useMemo(() => Object.fromEntries(CAR_KINDS.map((k) => [k, buildCar(k)])) as Record<CarKind, THREE.BufferGeometry>, []);
-  useDisposeOnChange(scenery);
-  useDisposeOnChange(track);
   useEffect(() => () => Object.values(cars).forEach((g) => g.dispose()), [cars]);
 
-  // One pooled mesh per car slot; vehicles are re-assigned each frame.
-  const MAX_CARS = 40;
-  const carMeshes = useRef<(THREE.Mesh | null)[]>([]);
+  // One instanced mesh per car kind (one draw call each); instances are re-posed every frame.
+  const carMeshes = useRef<Partial<Record<CarKind, THREE.InstancedMesh | null>>>({});
+  const dummy = useMemo(() => new THREE.Object3D(), []);
   const locoRef = useRef<THREE.Group>(null);
   const followRef = useRef(new THREE.Vector3());
   const cam = useRef({ init: false, pos: new THREE.Vector3(), look: new THREE.Vector3() });
@@ -135,24 +139,29 @@ function World({ net, simRef, speedRef, locoKind, slipping, camera, reducedMotio
 
   useFrame((_, dt) => {
     const s = simRef.current;
-    let carIdx = 0;
     let locoP: VehiclePlacement | null = null;
+    const used: Partial<Record<CarKind, number>> = {};
     for (const t of s.trains) {
       for (const p of placeVehicles(net, s.switches, t)) {
         if (isLoco(p.vehicle.kind)) {
           if (t.id === s.playerTrain) locoP = p;
           continue;
         }
-        const m = carMeshes.current[carIdx++];
-        if (!m) continue;
-        m.visible = true;
-        m.geometry = cars[p.vehicle.kind as CarKind];
-        pose(m, p);
+        const kind = p.vehicle.kind as CarKind;
+        const m = carMeshes.current[kind];
+        const i = used[kind] ?? 0;
+        if (!m || i >= CARS_PER_KIND) continue;
+        pose(dummy, p);
+        dummy.updateMatrix();
+        m.setMatrixAt(i, dummy.matrix);
+        used[kind] = i + 1;
       }
     }
-    for (let i = carIdx; i < MAX_CARS; i++) {
-      const m = carMeshes.current[i];
-      if (m) m.visible = false;
+    for (const kind of CAR_KINDS) {
+      const m = carMeshes.current[kind];
+      if (!m) continue;
+      m.count = used[kind] ?? 0;
+      m.instanceMatrix.needsUpdate = true;
     }
     if (!locoP) return;
     const g = locoRef.current;
@@ -265,11 +274,11 @@ function World({ net, simRef, speedRef, locoKind, slipping, camera, reducedMotio
           <mesh geometry={b} material={lampMat} visible={false} ref={(m) => { lampMeshes.current[i * 2 + 1] = m; }} />
         </group>
       ))}
-      <mesh geometry={scenery} material={material} receiveShadow />
-      <mesh geometry={track} material={material} receiveShadow />
-      {Array.from({ length: MAX_CARS }, (_, i) => (
-        <mesh key={i} ref={(m) => { carMeshes.current[i] = m; }} material={material} castShadow visible={false} position={[0, RAIL_TOP, 0]} />
+      {tiles.map((g, i) => <mesh key={i} geometry={g} material={material} receiveShadow />)}
+      {CAR_KINDS.map((k) => (
+        <instancedMesh key={k} ref={(m) => { carMeshes.current[k] = m; }} args={[cars[k], material, CARS_PER_KIND]} castShadow frustumCulled={false} />
       ))}
+      <SwitchMarkers net={net} simRef={simRef} onThrow={onThrow} />
       <group ref={locoRef}>
         <group position={[0, 0, 0]}>
           <TrainModel loco={locoKind} speedRef={speedRef} slipping={slipping} reducedMotion={reducedMotion} fxRef={fxRef} />

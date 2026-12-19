@@ -54,13 +54,13 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   },
   {
     title: 'Switches, cars and the horn',
-    text: 'Tap the ⇄ pill at the top to change the switch ahead. Back slowly into cars to couple; tap ✂ under the levers to uncouple. Hold 📯 for the horn. Tap 🚂 to pick another engine from the shed.',
+    text: 'The card at the top shows the next switch and which way it sends you: tap it to change. Arrows on the track show your way (a red ✕ marks the way you won\'t go), and you can also tap a switch stand beside the track: green is straight, gold turns off. Back slowly into cars to couple; tap ✂ to uncouple. Hold 📯 for the horn, 🚂 for the engine shed.',
     target: 'switch',
     done: null,
   },
   {
     title: 'The big map',
-    text: 'Tap the little map (bottom left) to open it big, then tap a dot to throw that switch: green goes straight, gold turns off. Tap the map again to shrink it.',
+    text: 'Tap the little map (bottom left) to open it big. The blue line is where your train will go. Tap a dot to throw that switch: green goes straight, gold turns off. 🔍 swaps between near your train and the whole railroad; tap the map to shrink it.',
     target: 'map',
     done: null,
   },

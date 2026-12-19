@@ -12,7 +12,7 @@ import type { EngineId } from '../../content/engines';
 import type { JobsState } from './jobs';
 import { flip, locPose, walk, type Loc, type Network, type SwitchState } from './network';
 
-export const SANDBOX_SCHEMA_VERSION = 3;
+export const SANDBOX_SCHEMA_VERSION = 4;
 
 export type TimeOfDay = 'day' | 'dusk' | 'night';
 const G = 9.81;
@@ -524,6 +524,37 @@ export function newSandbox(loco: EngineId, playerSpot: Omit<Spot, 'kinds'>, cuts
   let vid = 1;
   for (const t of trains) for (const v of t.vehicles) v.id = vid++;
   return { schemaVersion: SANDBOX_SCHEMA_VERSION, switches: {}, trains, playerTrain: player.id, controls: defaultControls(), nextId: id, jobs: { index: 0, done: 0 }, time: 'day' };
+}
+
+/**
+ * The end of the player's train that is leading: the front when moving (or
+ * set to move) forward, otherwise the rear. Facing outward, so walking from it
+ * follows the route the train is about to take.
+ */
+export function leadingEnd(net: Network, s: SandboxState): { loc: Loc; forward: boolean } {
+  const t = playerTrain(s);
+  const forward = t.speed > 0.2 || (Math.abs(t.speed) <= 0.2 && s.controls.reverser >= 0);
+  return { loc: forward ? t.front : rearLoc(net, s.switches, t), forward };
+}
+
+/** Add parked cuts (on handbrakes) with fresh train and vehicle ids. */
+export function addCuts(s: SandboxState, cuts: Spot[]): SandboxState {
+  let nextId = s.nextId;
+  let vid = s.trains.reduce((m, t) => t.vehicles.reduce((mm, v) => Math.max(mm, v.id), m), 0) + 1;
+  const added: Train[] = cuts.map((c) => ({
+    id: nextId++,
+    vehicles: c.kinds.map((k) => ({ id: vid++, kind: k, reversed: false })),
+    front: { edge: c.edge, s: c.s, dir: c.dir },
+    speed: 0,
+    trainBrake: 0,
+    indepBrake: 0,
+    handbrake: true,
+    load: 0,
+    dyn: 0,
+    slack: 0,
+    slackVel: 0,
+  }));
+  return { ...s, nextId, trains: [...s.trains, ...added] };
 }
 
 /** Replace the player's locomotive type (only while stopped). */

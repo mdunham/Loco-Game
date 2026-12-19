@@ -23,10 +23,10 @@ const run = (s: SandboxState, c: Partial<Controls>, seconds: number, dt = 1 / 30
 
 describe('sandbox network', () => {
   it('builds the layout with switches and a few km of track', () => {
-    expect(net.switches.size).toBe(16);
+    expect(net.switches.size).toBe(35);
     const total = networkLength(net);
-    expect(total).toBeGreaterThan(5500);
-    expect(total).toBeLessThan(8000);
+    expect(total).toBeGreaterThan(14000);
+    expect(total).toBeLessThan(19000);
   });
 
   it('rejects broken layouts', () => {

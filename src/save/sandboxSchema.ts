@@ -1,11 +1,14 @@
 /** Save slot for the sandbox world (positions, switches, consists, controls). */
-import { COAL_TRAIN_CARS, SANDBOX_NET, coalTrainSpot } from '../content/sandboxSetup';
+import { COAL_TRAIN_CARS, SANDBOX_NET, coalTrainSpot, v4Cuts } from '../content/sandboxSetup';
 import { VEHICLES } from '../content/rollingStock';
-import { SANDBOX_SCHEMA_VERSION, type SandboxState } from '../sim/sandbox/physics';
+import { FIRST_V4_JOB } from '../sim/sandbox/jobs';
+import { SANDBOX_SCHEMA_VERSION, addCuts, type SandboxState } from '../sim/sandbox/physics';
 import type { SlotDef } from './storage';
 import { Checker } from './validate';
 
 export const SANDBOX_KEY = 'loco-sandbox-v1';
+/** Most vehicles a save may hold (the scene pools car meshes for this many). */
+export const MAX_VEHICLES = 120;
 
 export function validateSandbox(data: unknown): string[] {
   const c = new Checker('sandbox');
@@ -18,7 +21,7 @@ export function validateSandbox(data: unknown): string[] {
     if (v !== 0 && v !== 1) c.issues.push(`sandbox.switches.${k} must be 0 or 1`);
   }
   const trains = c.arr(d.trains, 'trains');
-  if (trains.length === 0 || trains.length > 60) c.issues.push('sandbox.trains must have 1-60 trains');
+  if (trains.length === 0 || trains.length > 120) c.issues.push('sandbox.trains must have 1-120 trains');
   const ids = new Set<number>();
   let vehicleCount = 0;
   trains.forEach((t, i) => {
@@ -48,7 +51,7 @@ export function validateSandbox(data: unknown): string[] {
     c.num(o.slack, `trains[${i}].slack`, { min: -10, max: 10 });
     c.num(o.slackVel, `trains[${i}].slackVel`, { min: -50, max: 50 });
   });
-  if (vehicleCount > 80) c.issues.push('sandbox has too many vehicles');
+  if (vehicleCount > MAX_VEHICLES) c.issues.push('sandbox has too many vehicles');
   const player = c.num(d.playerTrain, 'playerTrain', { int: true, min: 1 });
   if (c.ok && !ids.has(player)) c.issues.push('sandbox.playerTrain does not exist');
   const ct = c.obj(d.controls, 'controls');
@@ -76,6 +79,14 @@ export const SANDBOX_SLOT: SlotDef<SandboxState> = {
     // v2 → v3: engine load, dynamic brake and slack state arrive (all at rest), and the loaded
     // coal train appears at Black Ridge mine (its track is new, so nothing can be in the way).
     2: (d) => migrateV2(d),
+    // v3 → v4: the railroad joins up (East line, north line, Hollis yard, Northgate, Ironworks,
+    // power plant). Every v3 edge and switch keeps its id and shape, so trains stay where they
+    // were; the new track gets its cars and the job list jumps to the first new job (done is kept).
+    3: (d) => {
+      const s = d as unknown as SandboxState;
+      const withCars = addCuts(s, v4Cuts());
+      return { ...withCars, schemaVersion: 4, jobs: { index: FIRST_V4_JOB, done: s.jobs.done } } as unknown as Record<string, unknown>;
+    },
   },
   validate: validateSandbox,
 };

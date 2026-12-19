@@ -46,3 +46,12 @@
 - Owner: "add the new sounds lets go asmr". Fetched the CC0 diesel set for Big Iron (idle, three notch loops, load-up, unload, settle, generator stand-in start and shutdown, heavy pass-by; pushed as 8c66e8a) and an 11-clip ambience set (D-28): far-off horns and trains every minute or two, station murmur near the depots, rain and thunder, wheel-and-rail roar that grows with speed, the air compressor cycling while a diesel or electric stands, and a recorded slack run-in for Big Iron's slack events.
 - Weather button in The Yard (Clear, Rain, Storm): rain streaks over the view, overcast sky and closer fog, headlight on, lightning flashes ahead of the thunder (D-29).
 - Tutorial: one-time dynamic-brake and load-meter tip (pulses the throttle handle and the A meter; full-width card so it doesn't cover the meter), and a Simple-controls path (hold GAS, hold BRAKE, then the switch, map and job tips) replacing the simple help card.
+
+## 2026-12-19, session 8: joined-up railroad, readable switches
+
+- Owner: make switches more obvious, add longer track that connects back on itself, more cars and more yards.
+- Laid out the new network on paper and checked it as a rendered map before any 3D work. Rebased twice onto main (Black Ridge mine took `k1`-`k4` and save v3, so the Hollis yard edges are `hy*`/`ht*`/`hw*` and this is save v4).
+- Sim: `leadingEnd()`, `routePoints()`, `switchStandSpot()`, `divergingSide()`, `addCuts()`; v3→v4 migration; 7 new tests (grand loop, cutoff both ways, every Hollis track runs through, dead ends only at industries, migration keeps trains put).
+- Render: `SwitchMarkers.tsx` (stands, tap targets, route arrows), new car models, scenery for Hollis, Northgate, Ironworks, the power plant and cold storage, tiles, instanced cars, faster ties.
+- UI: switch card, zoomable route map with a key, hint text, tutorial tips (with the coordinator's OK).
+- Checked in headless Chromium (iPhone 13 emulation and 1280x800): the card, map and route line render; tapping the 3D stand at Coldwater junction threw it (toast and target colour changed). Fixed from screenshots: the card overlapped the job pill; edge-on gold targets were hard to see.

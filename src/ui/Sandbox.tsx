@@ -12,9 +12,9 @@ import { SANDBOX_NET as NET, initialSandbox } from '../content/sandboxSetup';
 import type { CameraMode } from '../render/SandboxScene';
 import type { EngineFx } from '../render/trainRig';
 import { MPS_TO_MPH } from '../sim/drive';
-import { flip, locPose, switchAhead, type SwitchAhead } from '../sim/sandbox/network';
+import { divergingSide, flip, locPose, routePoints, switchAhead, type SwitchAhead } from '../sim/sandbox/network';
 import {
-  placeVehicles, playerLoco, playerTrain, rearLoc, stepSandbox, swapLoco, switchLocked, throwSwitch, uncouple,
+  leadingEnd, placeVehicles, playerLoco, playerTrain, stepSandbox, swapLoco, switchLocked, throwSwitch, uncouple,
   type Controls, type SandboxState,
 } from '../sim/sandbox/physics';
 import { SANDBOX_SLOT } from '../save/sandboxSchema';
@@ -286,8 +286,7 @@ export function Sandbox() {
           flash(`Job done: ${describeJob(jr.completed)}. Next: ${describeJob(JOBS[jr.jobs.index]!)}.`);
           sound.current?.jobDone();
         }
-        const forward = t.speed > 0.2 || (Math.abs(t.speed) <= 0.2 && controlsRef.current.reverser >= 0);
-        const lead = forward ? t.front : rearLoc(NET, r.state.switches, t);
+        const { loc: lead, forward } = leadingEnd(NET, r.state);
         const ahead = switchAhead(NET, lead, 400);
         const pose = locPose(NET, forward ? t.front : flip(lead));
         setHud({
@@ -469,7 +468,7 @@ export function Sandbox() {
     <div className="screen sandbox">
       <div className="viewport">
         <Suspense fallback={<LoadingScreen />}>
-          <SandboxScene net={NET} simRef={simRef} speedRef={speedRef} locoKind={loco} slipping={hud?.slipping ?? false} camera={camera} reducedMotion={reducedMotion} time={time} weather={weather} />
+          <SandboxScene net={NET} simRef={simRef} speedRef={speedRef} locoKind={loco} slipping={hud?.slipping ?? false} camera={camera} reducedMotion={reducedMotion} time={time} weather={weather} onThrow={doThrow} />
         </Suspense>
         {weather !== 'clear' && <div className={`rain-fx ${weather} ${reducedMotion ? 'still' : ''}`} aria-hidden="true" />}
         {lightning > 0 && !reducedMotion && <div className="lightning-fx" style={{ opacity: 0.25 + lightning * 0.45 }} aria-hidden="true" />}
@@ -497,16 +496,11 @@ export function Sandbox() {
             if (mode === 'advanced') setDynTipSeen(false);
           }}>?</button>
         </div>
-        {ahead && swName && (
-          <div className={`overlay switch-ahead ${coach === 'switch' ? 'coach' : ''}`}>
-            <button type="button" className="btn small" disabled={hud?.aheadLocked || !ahead.facing} onClick={() => doThrow(ahead.node)}>
-              {ahead.facing
-                ? <>Switch in {Math.round(ahead.distance)} m: <strong>{swName.legs[swState]}</strong> {hud?.aheadLocked ? '🔒' : '⇄'}</>
-                : <>Trailing switch in {Math.round(ahead.distance)} m ({swName.legs[ahead.fromLeg ?? 0]})</>}
-            </button>
-          </div>
+        {ahead && swName && hud && (
+          <SwitchCard node={ahead.node} distance={ahead.distance} facing={ahead.facing} fromLeg={ahead.fromLeg} setTo={swState} locked={hud.aheadLocked}
+            coach={coach === 'switch'} onThrow={() => doThrow(ahead.node)} />
         )}
-        {mapMode !== 'off' && hud && <Minimap state={hud.state} onThrow={doThrow} big={mapMode === 'big'} coach={coach === 'map'} onResize={() => setMapMode((m) => (m === 'big' ? 'small' : 'big'))} />}
+        {mapMode !== 'off' && hud && <Minimap state={hud.state} ahead={ahead?.node ?? null} onThrow={doThrow} big={mapMode === 'big'} coach={coach === 'map'} onResize={() => setMapMode((m) => (m === 'big' ? 'small' : 'big'))} />}
         {hud && (() => {
           const job = JOBS[hud.state.jobs.index % JOBS.length]!;
           const have = Math.min(job.count, jobProgress(NET, hud.state, job));
@@ -689,7 +683,7 @@ export function Sandbox() {
             flash(`${ENGINES[id].name} is on your train.`);
           }} />
       )}
-      <p className="hint muted">Tap ⇄ to throw the switch ahead, or tap a switch on the map. Back slowly into cars to couple them; tap ✂ to uncouple. Drag the levers: throttle up for power, brake handles down to apply. Keys: W/S throttle (S past idle sets the dynamic brake on engines that have one), A/D reverser, [ ] train brake, ; ' engine brake, Space horn, B bell, X sand, E emergency, C camera.</p>
+      <p className="hint muted">Switches: tap the card at the top to change the next one, tap a switch stand beside the track, or tap a dot on the big map. Arrows on the track and the blue line on the map show where you'll go. Back slowly into cars to couple them; tap ✂ to uncouple. Drag the levers: throttle up for power, brake handles down to apply. Keys: W/S throttle (S past idle sets the dynamic brake on engines that have one), A/D reverser, [ ] train brake, ; ' engine brake, Space horn, B bell, X sand, E emergency, C camera.</p>
     </div>
   );
 }
@@ -699,11 +693,38 @@ const MAP_LABELS: Record<string, { text?: string; dx?: number; dy?: number } | n
   T1: null,
   T3: null,
   T2: { text: 'Yard', dy: 70 },
-  CE: { dx: -60, dy: -92 },
+  CE: { dx: 40, dy: 60 },
   EL2: { dx: -30 },
+  NGc: null,
+  SC: { dx: 40, dy: 12 },
+  SA2: { dx: 10, dy: -40 },
+  SB2: { dx: 10, dy: 60 },
+  NJ: { text: 'Hollis yard', dx: 330, dy: -90 },
+  CS2: { dy: -40 },
+  PP2: { dx: 150, dy: 0 },
 };
 
-function Minimap({ state, onThrow, big, onResize, coach = false }: { state: SandboxState; onThrow: (node: string) => void; big: boolean; onResize: () => void; coach?: boolean }) {
+/** Extra labels for places that have no single labelled node. */
+const MAP_EXTRA: { text: string; x: number; z: number }[] = [
+  { text: 'Northgate', x: -380, z: -820 },
+  { text: 'Ironworks', x: 1150, z: -420 },
+];
+
+const WHOLE = { x: -1290, z: -900, w: 2680, h: 1380 };
+const ZOOM_W = 760;
+const ZOOM_H = 520;
+
+/** The first stretch of a switch's selected leg, as a path from the switch node (map space). */
+function legStub(id: string, leg: 0 | 1, metres = 70): string {
+  const swi = NET.switches.get(id)!;
+  const e = NET.edges.get(swi.legs[leg])!;
+  const pts = e.def.a === id ? e.pts : e.pts.slice().reverse();
+  const n = Math.max(2, Math.min(pts.length, Math.ceil((metres / e.length) * (pts.length - 1)) + 1));
+  return pts.slice(0, n).map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.z.toFixed(1)}`).join('');
+}
+
+function Minimap({ state, ahead, onThrow, big, onResize, coach = false }: { state: SandboxState; ahead: string | null; onThrow: (node: string) => void; big: boolean; onResize: () => void; coach?: boolean }) {
+  const [zoom, setZoom] = useState(true);
   const paths = useMemo(() => {
     const out: string[] = [];
     for (const e of NET.edges.values()) out.push(e.pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.z.toFixed(1)}`).join(''));
@@ -713,31 +734,84 @@ function Minimap({ state, onThrow, big, onResize, coach = false }: { state: Sand
     () => state.trains.flatMap((t) => placeVehicles(NET, state.switches, t).map((p) => ({ x: p.x, z: p.z, player: t.id === state.playerTrain, loco: isLoco(p.vehicle.kind) }))),
     [state],
   );
+  // Where your train will go from here, following the switches as they're set.
+  const route = useMemo(() => {
+    const { loc } = leadingEnd(NET, state);
+    return routePoints(NET, state.switches, loc, 0, 1600, 12).map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(0)},${p.z.toFixed(0)}`).join('');
+  }, [state]);
+  const me = vehicles.find((v) => v.player && v.loco) ?? vehicles[0]!;
+  const view = big && zoom
+    ? { x: me.x - ZOOM_W / 2, z: me.z - ZOOM_H / 2, w: ZOOM_W, h: ZOOM_H }
+    : WHOLE;
+  const k = view.w / WHOLE.w; // scale marks with the view so they stay finger-sized
   return (
-    <svg className={`overlay minimap ${big ? 'big' : ''} ${coach ? 'coach' : ''}`} viewBox="-990 -470 2120 820" role="img" aria-label="Track map. Tap a dot to throw a switch."
-      onClick={onResize}>
-      {paths.map((d, i) => <path key={i} d={d} />)}
-      {[...NET.switches.keys()].map((id) => {
-        const n = NET.nodes.get(id)!;
-        const st = state.switches[id] ?? 0;
-        return (
-          <g key={id} className="sw" onClick={(e) => {
-            if (!big) return; // the small map just opens the big one
-            e.stopPropagation();
-            onThrow(id);
-          }}>
-            {/* A finger-sized invisible target around each dot on the big map. */}
-            {big && <circle cx={n.x} cy={n.z} r={58} className="hit" />}
-            <circle cx={n.x} cy={n.z} r={big ? 24 : 18} className={st ? 'rev' : 'norm'} />
-            <title>{SWITCH_NAMES[id]?.name}: {SWITCH_NAMES[id]?.legs[st]}</title>
-          </g>
-        );
-      })}
-      {vehicles.map((v, i) => <circle key={i} cx={v.x} cy={v.z} r={v.loco ? 16 : 10} className={v.player ? 'me' : 'car'} />)}
-      {big && [...NET.nodes.values()].filter((n) => n.label && MAP_LABELS[n.id] !== null).map((n) => {
-        const o = MAP_LABELS[n.id];
-        return <text key={n.id} x={n.x + (o?.dx ?? 0)} y={n.z + (o?.dy ?? -30)} className="map-label">{o?.text ?? n.label}</text>;
-      })}
-    </svg>
+    <div className={`overlay minimap-wrap ${big ? 'big' : ''}`}>
+      <svg className={`minimap ${big ? 'big' : ''} ${coach ? 'coach' : ''}`} viewBox={`${view.x} ${view.z} ${view.w} ${view.h}`} role="img"
+        aria-label="Track map. The bright line is where your train will go. Tap a switch dot to throw it." onClick={onResize}>
+        {paths.map((d, i) => <path key={i} d={d} style={{ strokeWidth: 9 * Math.max(k, 0.45) }} />)}
+        <path d={route} className="route" style={{ strokeWidth: 16 * Math.max(k, 0.45) }} />
+        {[...NET.switches.keys()].map((id) => {
+          const n = NET.nodes.get(id)!;
+          const st = (state.switches[id] ?? 0) as 0 | 1;
+          return (
+            <g key={id} className={`sw ${id === ahead ? 'next' : ''}`} onClick={(e) => {
+              if (!big) return; // the small map just opens the big one
+              e.stopPropagation();
+              onThrow(id);
+            }}>
+              <path d={legStub(id, st, 70 * Math.max(k, 0.5))} className={`stub ${st ? 'rev' : 'norm'}`} style={{ strokeWidth: 14 * Math.max(k, 0.45) }} />
+              {/* A finger-sized invisible target around each dot on the big map. */}
+              {big && <circle cx={n.x} cy={n.z} r={58 * k} className="hit" />}
+              <circle cx={n.x} cy={n.z} r={(big ? 24 : 20) * Math.max(k, 0.4)} className={st ? 'rev' : 'norm'} style={{ strokeWidth: 5 * Math.max(k, 0.4) }} />
+              <title>{SWITCH_NAMES[id]?.name}: {SWITCH_NAMES[id]?.legs[st]}</title>
+            </g>
+          );
+        })}
+        {vehicles.map((v, i) => <circle key={i} cx={v.x} cy={v.z} r={(v.loco ? 16 : 10) * Math.max(k, 0.45)} className={v.player ? 'me' : 'car'} />)}
+        {big && [...NET.nodes.values()].filter((n) => n.label && MAP_LABELS[n.id] !== null).map((n) => {
+          const o = MAP_LABELS[n.id];
+          return <text key={n.id} x={n.x + (o?.dx ?? 0) * k} y={n.z + (o?.dy ?? -30) * k} className="map-label" style={{ fontSize: 42 * k, strokeWidth: 8 * k }}>{o?.text ?? n.label}</text>;
+        })}
+        {big && MAP_EXTRA.map((l) => <text key={l.text} x={l.x} y={l.z} className="map-label" style={{ fontSize: 42 * k, strokeWidth: 8 * k }}>{l.text}</text>)}
+      </svg>
+      {big && (
+        <div className="map-tools">
+          <button type="button" className="btn small" onClick={() => setZoom((z) => !z)}>{zoom ? '🔍 Whole railroad' : '🔍 Near my train'}</button>
+          <span className="map-key"><i className="k-route" /> your route <i className="k-norm" /> straight <i className="k-rev" /> turnout</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The next switch, drawn as a little track diagram: which way it's set, and a big target to change it. */
+function SwitchCard({ node, distance, facing, fromLeg, setTo, locked, coach, onThrow }: {
+  node: string; distance: number; facing: boolean; fromLeg: 0 | 1 | null; setTo: 0 | 1; locked: boolean; coach: boolean; onThrow: () => void;
+}) {
+  const names = SWITCH_NAMES[node]!;
+  const side = useMemo(() => divergingSide(NET, node), [node]);
+  // Diagram: trunk at the bottom, the straight leg up, the turnout leg bending to its real side.
+  const leg = (i: 0 | 1) => (i === 0 ? 'M30,34 L30,4' : `M30,34 C30,20 ${30 + side * 4},14 ${30 + side * 20},4`);
+  const active = facing ? setTo : (fromLeg ?? 0);
+  const other = (active === 0 ? 1 : 0) as 0 | 1;
+  const canThrow = facing && !locked;
+  return (
+    <div className={`overlay switch-ahead ${coach ? 'coach' : ''}`}>
+      <button type="button" className={`switch-card ${active ? 'rev' : 'norm'}`} disabled={!canThrow} onClick={onThrow}
+        aria-label={facing ? `Switch in ${Math.round(distance)} metres, set for ${names.legs[setTo]}. ${locked ? 'Locked under a train.' : `Tap to change to ${names.legs[other]}.`}` : `Trailing switch in ${Math.round(distance)} metres.`}>
+        <svg viewBox="0 0 60 50" className="sw-diagram" aria-hidden="true">
+          <path d={leg(other)} className="leg off" />
+          <path d={leg(active)} className="leg on" />
+          <path d="M30,48 L30,34" className="leg on" />
+          {facing && <text x={other === 0 ? 30 : 30 + side * 16} y={13} className="x">✕</text>}
+          <path d="M24,46 L30,40 L36,46" className="me-arrow" />
+        </svg>
+        <span className="sw-text">
+          <span className="muted small">{facing ? 'Switch' : 'Trailing switch'} in {Math.round(distance)} m · {names.name}</span>
+          <strong>{facing ? <>Set for: {names.legs[setTo]}</> : <>You come off {names.legs[fromLeg ?? 0]}</>}</strong>
+          <span className="small">{!facing ? 'It lines itself as you pass' : locked ? '🔒 Locked: a train is over it' : <>Tap ⇄ for <b>{names.legs[other]}</b></>}</span>
+        </span>
+      </button>
+    </div>
   );
 }

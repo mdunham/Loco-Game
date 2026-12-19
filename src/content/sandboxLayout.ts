@@ -6,11 +6,15 @@ const W = Math.PI;
 const S = (3 * Math.PI) / 2;
 
 /**
- * The sandbox railroad (~7 km): a graded main loop with a passing siding at
+ * The sandbox railroad (~16 km): a graded main loop with a passing siding at
  * the station, a three-track yard off the west side, a steep branch up to
- * the quarry, the Coldwater line east (run-around loop and grain elevator
- * spur) and the high line west to the Lookout wye (turn your train) and
- * the oil dock. Elevations are rail-head metres; the loop climbs ~2.7% on the
+ * the quarry, the Black Ridge mine branch, the Coldwater line east (run-around
+ * loop and grain elevator spur) and the high line west to the Lookout wye and
+ * the oil dock. Since v4 the far ends join up: the East line climbs from East
+ * junction past Cold storage and the Ironworks district to the north line
+ * (Hollis classification yard, Northgate passenger station), which swings
+ * south past the power plant into the wye, so every line loops back. The
+ * Summit cutoff ties the main loop to Hollis. Elevations are rail-head metres; the loop climbs ~2.7% on the
  * east side to a summit on the north side.
  */
 export const SANDBOX_LAYOUT: Layout = {
@@ -66,6 +70,45 @@ export const SANDBOX_LAYOUT: Layout = {
     { id: 'KA', x: 40, z: 370, y: -2, heading: E },
     { id: 'KL1', x: 400, z: 370, y: -2, heading: E, label: 'Black Ridge mine' },
     { id: 'KL2', x: 400, z: 388, y: -2, heading: E },
+    // East line: leaves the Coldwater line at C1 and climbs north to the north line
+    { id: 'EA1', x: 880, z: 60, y: 2, heading: N },
+    { id: 'EA2', x: 880, z: -180, y: 6, heading: N },
+    { id: 'EA3', x: 880, z: -460, y: 10, heading: N },
+    // Cold storage spur off EA1
+    { id: 'CS1', x: 912, z: 0, y: 2.5, heading: N },
+    { id: 'CS2', x: 912, z: -130, y: 2.5, heading: N, label: 'Cold storage' },
+    // Ironworks industrial district off EA2
+    { id: 'I1', x: 1000, z: -300, y: 6, heading: E },
+    { id: 'I2', x: 1060, z: -300, y: 6, heading: E },
+    { id: 'SA1', x: 1070, z: -336, y: 6, heading: E },
+    { id: 'SA2', x: 1260, z: -336, y: 6, heading: E, label: 'Lumber mill' },
+    { id: 'SC', x: 1250, z: -300, y: 6, heading: E, label: 'Scrap yard' },
+    { id: 'SB1', x: 1130, z: -264, y: 6, heading: E },
+    { id: 'SB2', x: 1270, z: -264, y: 6, heading: E, label: 'Chemical plant' },
+    // North line, running west. Hollis classification yard (double-ended, four tracks north of the main)
+    { id: 'NE1', x: 700, z: -760, y: 14, heading: W },
+    { id: 'KE2', x: 655, z: -772, y: 14, heading: W },
+    { id: 'KE3', x: 610, z: -784, y: 14, heading: W },
+    { id: 'KE4', x: 565, z: -796, y: 14, heading: W },
+    { id: 'K4a', x: 520, z: -808, y: 14, heading: W },
+    { id: 'K4b', x: 360, z: -808, y: 14, heading: W },
+    { id: 'KW4', x: 315, z: -796, y: 14, heading: W },
+    { id: 'KW3', x: 270, z: -784, y: 14, heading: W },
+    { id: 'KW2', x: 225, z: -772, y: 14, heading: W },
+    { id: 'KW1', x: 180, z: -760, y: 14, heading: W },
+    { id: 'NJ', x: 60, z: -760, y: 15, heading: W, label: 'Hollis' },
+    // Northgate passenger station: two platform tracks and a coach siding
+    { id: 'NG1', x: -200, z: -760, y: 16, heading: W },
+    { id: 'NGa', x: -250, z: -776, y: 16, heading: W },
+    { id: 'NGb', x: -510, z: -776, y: 16, heading: W },
+    { id: 'NGc', x: -660, z: -796, y: 16, heading: W, label: 'Coach siding' },
+    { id: 'NG2', x: -560, z: -760, y: 16, heading: W },
+    // West line: swings south to the Lookout wye, with the power plant spur
+    { id: 'NW1', x: -900, z: -760, y: 18, heading: W },
+    { id: 'NW2', x: -1120, z: -540, y: 18, heading: S },
+    { id: 'PP1', x: -1090, z: -470, y: 18, heading: S },
+    { id: 'PP2', x: -1090, z: -260, y: 18, heading: S, label: 'Power plant' },
+    { id: 'NW3', x: -1120, z: -60, y: 18, heading: S },
   ],
   edges: [
     { id: 'm1', a: 'M1', aSide: 'fwd', b: 'P1', bSide: 'back' },
@@ -121,6 +164,51 @@ export const SANDBOX_LAYOUT: Layout = {
     { id: 'k2', a: 'K1', aSide: 'fwd', b: 'KA', bSide: 'back' },
     { id: 'k3', a: 'KA', aSide: 'fwd', b: 'KL1', bSide: 'back' },
     { id: 'k4', a: 'KA', aSide: 'fwd', b: 'KL2', bSide: 'back', bend: 0.3 },
+    // East line (C1 becomes a junction; the Coldwater line stays the normal leg)
+    { id: 'x1', a: 'C1', aSide: 'fwd', b: 'EA1', bSide: 'back', bend: 0.32 },
+    { id: 'x2', a: 'EA1', aSide: 'fwd', b: 'EA2', bSide: 'back' },
+    { id: 'f1', a: 'EA1', aSide: 'fwd', b: 'CS1', bSide: 'back', bend: 0.35 },
+    { id: 'f2', a: 'CS1', aSide: 'fwd', b: 'CS2', bSide: 'back' },
+    { id: 'x3', a: 'EA2', aSide: 'fwd', b: 'EA3', bSide: 'back' },
+    { id: 'i1', a: 'EA2', aSide: 'fwd', b: 'I1', bSide: 'back', bend: 0.5 },
+    { id: 'i2', a: 'I1', aSide: 'fwd', b: 'I2', bSide: 'back' },
+    { id: 'sa1', a: 'I1', aSide: 'fwd', b: 'SA1', bSide: 'back', bend: 0.35 },
+    { id: 'sa2', a: 'SA1', aSide: 'fwd', b: 'SA2', bSide: 'back' },
+    { id: 'i3', a: 'I2', aSide: 'fwd', b: 'SC', bSide: 'back' },
+    { id: 'sb1', a: 'I2', aSide: 'fwd', b: 'SB1', bSide: 'back', bend: 0.35 },
+    { id: 'sb2', a: 'SB1', aSide: 'fwd', b: 'SB2', bSide: 'back' },
+    { id: 'x4', a: 'EA3', aSide: 'fwd', b: 'NE1', bSide: 'back', bend: 0.5 },
+    // Hollis yard: main through track first, then the four classification tracks, then the ladders
+    { id: 'n1', a: 'NE1', aSide: 'fwd', b: 'KW1', bSide: 'back' },
+    { id: 'hy1', a: 'NE1', aSide: 'fwd', b: 'KE2', bSide: 'back', bend: 0.3 },
+    { id: 'ht1', a: 'KE2', aSide: 'fwd', b: 'KW2', bSide: 'back' },
+    { id: 'hy2', a: 'KE2', aSide: 'fwd', b: 'KE3', bSide: 'back', bend: 0.3 },
+    { id: 'ht2', a: 'KE3', aSide: 'fwd', b: 'KW3', bSide: 'back' },
+    { id: 'hy3', a: 'KE3', aSide: 'fwd', b: 'KE4', bSide: 'back', bend: 0.3 },
+    { id: 'ht3', a: 'KE4', aSide: 'fwd', b: 'KW4', bSide: 'back' },
+    { id: 'hy4', a: 'KE4', aSide: 'fwd', b: 'K4a', bSide: 'back', bend: 0.3 },
+    { id: 'ht4', a: 'K4a', aSide: 'fwd', b: 'K4b', bSide: 'back' },
+    { id: 'hw4', a: 'K4b', aSide: 'fwd', b: 'KW4', bSide: 'back', bend: 0.3 },
+    { id: 'hw3', a: 'KW4', aSide: 'fwd', b: 'KW3', bSide: 'back', bend: 0.3 },
+    { id: 'hw2', a: 'KW3', aSide: 'fwd', b: 'KW2', bSide: 'back', bend: 0.3 },
+    { id: 'hw1', a: 'KW2', aSide: 'fwd', b: 'KW1', bSide: 'back', bend: 0.3 },
+    { id: 'n2', a: 'KW1', aSide: 'fwd', b: 'NJ', bSide: 'back' },
+    // Summit cutoff: M5 becomes a junction; joins the north line at Hollis junction
+    { id: 'u1', a: 'M5', aSide: 'fwd', b: 'NJ', bSide: 'back', bend: 0.4 },
+    { id: 'n3', a: 'NJ', aSide: 'fwd', b: 'NG1', bSide: 'back' },
+    // Northgate
+    { id: 'g1', a: 'NG1', aSide: 'fwd', b: 'NG2', bSide: 'back' },
+    { id: 'g2', a: 'NG1', aSide: 'fwd', b: 'NGa', bSide: 'back', bend: 0.3 },
+    { id: 'g3', a: 'NGa', aSide: 'fwd', b: 'NGb', bSide: 'back' },
+    { id: 'g4', a: 'NGb', aSide: 'fwd', b: 'NG2', bSide: 'back', bend: 0.3 },
+    { id: 'g5', a: 'NGb', aSide: 'fwd', b: 'NGc', bSide: 'back', bend: 0.3 },
+    // West line back to the wye (WT1 stops being a dead end)
+    { id: 'n4', a: 'NG2', aSide: 'fwd', b: 'NW1', bSide: 'back' },
+    { id: 'n5', a: 'NW1', aSide: 'fwd', b: 'NW2', bSide: 'back', bend: 0.5 },
+    { id: 'n6', a: 'NW2', aSide: 'fwd', b: 'NW3', bSide: 'back' },
+    { id: 'p1', a: 'NW2', aSide: 'fwd', b: 'PP1', bSide: 'back', bend: 0.35 },
+    { id: 'p2', a: 'PP1', aSide: 'fwd', b: 'PP2', bSide: 'back' },
+    { id: 'n7', a: 'NW3', aSide: 'fwd', b: 'WT1', bSide: 'back', bend: 0.5 },
   ],
 };
 
@@ -142,6 +230,25 @@ export const SWITCH_NAMES: Record<string, { name: string; legs: [string, string]
   WC: { name: 'Wye east', legs: ['Wye top', 'Wye base'] },
   M1: { name: 'Mine junction', legs: ['Main line', 'Mine branch'] },
   KA: { name: 'Mine ladder', legs: ['Loaded track', 'Empties track'] },
+  C1: { name: 'East junction', legs: ['Coldwater', 'East line'] },
+  EA1: { name: 'Cold storage switch', legs: ['East line', 'Cold storage'] },
+  EA2: { name: 'Ironworks junction', legs: ['East line', 'Ironworks'] },
+  I1: { name: 'Lumber mill switch', legs: ['Ironworks lead', 'Lumber mill'] },
+  I2: { name: 'Chemical plant switch', legs: ['Scrap yard', 'Chemical plant'] },
+  NE1: { name: 'Hollis east', legs: ['Main line', 'Yard tracks'] },
+  KE2: { name: 'Hollis east ladder 1', legs: ['Hollis 1', 'Hollis 2-4'] },
+  KE3: { name: 'Hollis east ladder 2', legs: ['Hollis 2', 'Hollis 3-4'] },
+  KE4: { name: 'Hollis east ladder 3', legs: ['Hollis 3', 'Hollis 4'] },
+  KW4: { name: 'Hollis west ladder 3', legs: ['Hollis 3', 'Hollis 4'] },
+  KW3: { name: 'Hollis west ladder 2', legs: ['Hollis 2', 'Hollis 3-4'] },
+  KW2: { name: 'Hollis west ladder 1', legs: ['Hollis 1', 'Hollis 2-4'] },
+  KW1: { name: 'Hollis west', legs: ['Main line', 'Yard tracks'] },
+  M5: { name: 'Summit cutoff', legs: ['Main loop', 'Cutoff to Hollis'] },
+  NJ: { name: 'Hollis junction', legs: ['Hollis yard', 'Summit cutoff'] },
+  NG1: { name: 'Northgate east', legs: ['Platform 1', 'Platform 2'] },
+  NGb: { name: 'Coach siding switch', legs: ['Platform 2', 'Coach siding'] },
+  NG2: { name: 'Northgate west', legs: ['Platform 1', 'Platform 2'] },
+  NW2: { name: 'Power plant switch', legs: ['West line', 'Power plant'] },
 };
 
 /** Places where cars can be spotted for jobs: an edge and a range along it (metres from its start). */
@@ -162,6 +269,14 @@ export const INDUSTRIES: Industry[] = [
   { id: 'coldwater', name: 'Coldwater team track', where: 'at the far end of the Coldwater line', edge: 'c8', from: 0, to: 1e9 },
   { id: 'mine', name: 'Black Ridge mine', where: 'on the mine branch off the west end of Ember Tank, empties track', edge: 'k4', from: 0, to: 1e9 },
   { id: 'yard', name: 'Yard track 1', where: 'in the yard off the west side', edge: 'y2', from: 0, to: 1e9 },
+  { id: 'lumber', name: 'the Lumber mill', where: 'in Ironworks: East line, Ironworks junction, then the north spur', edge: 'sa2', from: 0, to: 1e9 },
+  { id: 'scrap', name: 'the Scrap yard', where: 'in Ironworks: straight through both Ironworks switches', edge: 'i3', from: 0, to: 1e9 },
+  { id: 'chemical', name: 'the Chemical plant', where: 'in Ironworks: take the south spur at the second switch', edge: 'sb2', from: 0, to: 1e9 },
+  { id: 'power', name: 'the Power plant', where: 'on the west line, south of the big curve', edge: 'p2', from: 0, to: 1e9 },
+  { id: 'cold', name: 'Cold storage', where: 'just up the East line from East junction', edge: 'f2', from: 0, to: 1e9 },
+  { id: 'platform', name: 'Northgate platform 2', where: 'at Northgate station on the north line', edge: 'g3', from: 0, to: 1e9 },
+  { id: 'hollis2', name: 'Hollis track 2', where: 'in Hollis yard on the north line', edge: 'ht2', from: 0, to: 1e9 },
+  { id: 'hollis3', name: 'Hollis track 3', where: 'in Hollis yard on the north line', edge: 'ht3', from: 0, to: 1e9 },
 ];
 
 /** Road crossings: an edge and the distance along it. */
@@ -169,4 +284,6 @@ export const CROSSINGS = [
   { id: 'X1', edge: 'c1', s: 140, road: 'Coldwater Road' },
   { id: 'X2', edge: 'm1', s: 50, road: 'Ember Tank Road' },
   { id: 'X3', edge: 'm6', s: 150, road: 'Ridge Road' },
+  { id: 'X4', edge: 'x3', s: 120, road: 'Mill Road' },
+  { id: 'X5', edge: 'n4', s: 160, road: 'Station Road' },
 ] as const;

@@ -1,6 +1,6 @@
 import { ENGINES, ENGINE_ORDER, type EngineId } from './engines';
 
-export type CarKind = 'boxcar' | 'hopper' | 'tank' | 'flat' | 'caboose' | 'coal';
+export type CarKind = 'boxcar' | 'hopper' | 'tank' | 'flat' | 'caboose' | 'coal' | 'gondola' | 'grain' | 'reefer' | 'coach';
 export type VehicleKind = EngineId | CarKind;
 
 export interface VehicleSpec {
@@ -42,10 +42,14 @@ export const VEHICLES: Record<VehicleKind, VehicleSpec> = {
   flat: { name: 'Flatcar', length: 13.0, mass: 18_000, color: '#6b4a30' },
   caboose: { name: 'Caboose', length: 9.0, mass: 20_000, color: '#b8232f' },
   coal: { name: 'Loaded coal hopper', length: 12.2, mass: 110_000, color: '#4a4440' },
+  gondola: { name: 'Gondola', length: 14.0, mass: 34_000, color: '#4f5a3a' },
+  grain: { name: 'Covered hopper', length: 15.0, mass: 40_000, color: '#b9ad94' },
+  reefer: { name: 'Reefer', length: 15.0, mass: 36_000, color: '#e6e1d2' },
+  coach: { name: 'Coach', length: 22.0, mass: 48_000, color: '#2f5a46' },
 };
 
 export const LOCO_DRIVE = Object.fromEntries(ENGINE_ORDER.map((id) => [id, ENGINES[id].drive])) as Record<EngineId, LocoDrive>;
 
-export const CAR_KINDS: CarKind[] = ['boxcar', 'hopper', 'tank', 'flat', 'caboose', 'coal'];
+export const CAR_KINDS: CarKind[] = ['boxcar', 'hopper', 'tank', 'flat', 'caboose', 'coal', 'gondola', 'grain', 'reefer', 'coach'];
 
 export const isLoco = (k: VehicleKind): k is EngineId => k in ENGINES;
