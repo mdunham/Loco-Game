@@ -35,3 +35,7 @@
 - Owner: loved the recorded sounds; asked for more track, features, sounds and trains, an easier way to pick trains, faster loading, and a small tutorial.
 - Chunk 1 (9a2e366, live): `engines.ts` roster of 8, `engineModels.ts` for the five new ones, `EngineShed.tsx` picker, cached engine bodies. Tutorial's last tip mentions the 🚂 shed.
 - Chunk 2: Coldwater line, Lookout wye and oil dock (`sandboxLayout.ts`), grade crossings (`crossings.ts`, lamps in SandboxScene, roads and crossbucks in sandboxWorld), switching jobs (`jobs.ts`, job pill), day/dusk/night lighting and headlight, `ambience.ts` (recorded wind, birds and crossing bell, synthesized crickets), steam-idle loop for steam engines, big map with labels. Sandbox save schema v2 with a v1 migration (D-25).
+
+## 2026-12-19, session 7: Big Iron and heavy haul
+
+- Owner: "a hyper realistic diesel train, pull a lot". Added Big Iron (`buildHeavy`), the Black Ridge mine branch (M1 junction, loaded and empties tracks) with 16 loaded coal hoppers, and a physics pass for every engine (D-26). The HUD shows a load meter (amps, blue in dynamic), the trailing tonnage and a SLIP CTRL light; long runs of identical cars fold into one chip. Slack bumps clank down the train and shake the camera. Big Iron's sound uses the recorded diesel notch set from the sounds thread plus a synthesized dynamic-brake blower.

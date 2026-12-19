@@ -162,3 +162,14 @@ Deployed with the static-site-archive deploy (job succeeded 19:00:11Z); live HTM
 | Headless Chromium (`vite preview`, 412×900): drive, brake to a stop, reverser refused while moving, big map opens from the small map and throws a switch (saved `{"P1":1}`), position and switches survive a reload | Pass, no console or page errors |
 | Headless Chromium: job pill shows "Job 1 Spot 2 tank cars at the Oil dock 0/2"; dusk crossing with flashing lamps; Coldwater in orbit view; night wye lit by the headlight; engine shed opens and swaps engines | Pass by screenshot, no errors |
 | Sounds by ear, real phone | NOT TESTED |
+
+## 2026-12-19 (session 7): Big Iron heavy haul (not deployed yet), all observed in this session
+
+| Check | Result |
+|---|---|
+| `npm run typecheck` / `npm run lint` | Pass / Pass |
+| `npm test` | Pass: 15 files, 269 tests (adds `heavyHaul.test.ts`: strongest engine, coal train at the mine, load builds up over seconds, 1,760 t up the 2.7% grade faster with sand, AC creep never slips, slack run-out on starting, dynamic brake slows the train with a run-in and negative amps, dynamic ignored with throttle open or on engines without it, adhesion and DB curves, determinism, v2→v3 migration, bad engine state rejected) |
+| `npm run build` | Pass |
+| Headless Chromium 412×900: Big Iron + 16 coal cars from a stand at N8 up the east grade (5 mph at 9 s, 11 mph later, SLIP CTRL lit, 1,760 t shown), dynamic brake at DB3 (load meter switches to DB), orbit, cab and mine views | Pass by screenshot, no console or page errors |
+| Diesel recordings: all 10 `diesel-*.mp3` fetched (HTTP 200) when Big Iron is picked; start clip, all four notch loops, throttle-up and shutdown buffers started | Pass (instrumented `AudioBufferSourceNode.start`) |
+| How it sounds, real phone | NOT TESTED |

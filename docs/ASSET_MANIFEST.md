@@ -2,14 +2,14 @@
 
 | Asset | Source | Status | Fallback |
 |---|---|---|---|
-| Engine models: Kettle, Road, Bullet (`trainRig.ts`); Mogul, Switcher, Streamliner, Freight Hauler, Electric (`engineModels.ts`) | Procedural, original | In use | n/a (no Kenney archive supplied) |
+| Engine models: Kettle, Road, Bullet (`trainRig.ts`); Mogul, Switcher, Streamliner, Freight Hauler, Electric, Big Iron (`engineModels.ts`; Big Iron has spinning radiator and dynamic-brake fans, load-driven exhaust, bright headlights and ditch lights) | Procedural, original | In use | n/a (no Kenney archive supplied) |
 | Kenney train/nature kits | Not supplied | Missing | Procedural geometry |
 | Yard and Line scenery (track, ties, trees, rocks, buildings, mesas, trestle, river) | Procedural (`src/render/*World.ts`, `geom.ts`) | In use | n/a |
 | Recorded train sounds (18 clips, `public/audio/*.mp3`, 605 KB) | CC0 recordings from freesound.org, credits below; cut and encoded by `tools/audio/build_samples.py` | In use | The synthesized versions below, per clip, until it has decoded or if it fails to load |
 | Horns (3) | Synthesized, Web Audio (`src/audio/horns.ts`) | Fallback | Silent if Web Audio is unavailable |
 | Train sounds (engine, chuffs, wheels, brakes, squeal, clanks, bell, lever clicks) | Synthesized, Web Audio (`src/audio/trainAudio.ts`) | Fallback, and still used for the turbo, exhaust roar, traction motors, inverter, rolling rumble, air pump and lever clicks | Silent if Web Audio is unavailable |
-| Freight cars (boxcar, hopper, tank, flat, caboose) | Procedural (`src/render/sandboxWorld.ts`) | In use | n/a |
-| Sandbox scenery: Coldwater town and team track, grain elevator, oil dock, lookout shelter, crossing roads, crossbucks and lamps | Procedural (`src/render/sandboxWorld.ts`, `SandboxScene.tsx`) | In use | n/a |
+| Freight cars (boxcar, hopper, tank, flat, caboose, loaded coal hopper) | Procedural (`src/render/sandboxWorld.ts`) | In use | n/a |
+| Sandbox scenery: Black Ridge mine (flood loader, conveyor, silos, headframe, coal piles), Coldwater town and team track, grain elevator, oil dock, lookout shelter, crossing roads, crossbucks and lamps | Procedural (`src/render/sandboxWorld.ts`, `SandboxScene.tsx`) | In use | n/a |
 | Engine shed drawings | Original SVG (`src/ui/EngineShed.tsx`) | In use | n/a |
 | Ambience: crickets, bird chirps, wind, crossing bell | Synthesized (`src/audio/ambience.ts`) | Fallback for wind, birds and bell until the recordings decode; crickets are always synthesized | Silent |
 | Key art: engineers and baby at sunset (loading screen) | Owner-supplied 2026-12-18; original `design/key-art/loco-key-art-original.jpg`, WebP copies `public/art/key-art-{960,1600}.webp`, blur `key-art-blur.jpg` | In use, at the owner's request | Brown background |
@@ -41,7 +41,9 @@ Downloaded 2026-12-18 as freesound's high-quality MP3 previews, then trimmed, fi
 | `birds.mp3` | Birdsong ambience | [456122](https://freesound.org/people/BurghRecords/sounds/456122/), BurghRecords, "Birds Outdoors" | 2.0–14.6 s, high-passed 250 Hz, loop, 48 kbps |
 | `steam-idle.mp3` | Steam engine standing: hiss and simmer | [686062](https://freesound.org/people/relwin/sounds/686062/), relwin, "d_s480_idle.wav" (steam locomotive 480 idling) | 4.0–15.6 s, loop, 48 kbps |
 
-### Diesel set (for the hyper-realistic diesel; loaded on demand)
+### Diesel set (Big Iron's engine sound; loaded on demand)
+
+In use since 2026-12-18 by Big Iron (`trainAudio.ts`): the four notch loops crossfade along engine rpm, throttle-up/down and settle-idle play on big throttle moves, start plays when the engine is picked and shutdown when it leaves (both at 0.87 rate). `diesel-pass` is not used yet. The dynamic-brake blower stays synthesized.
 
 Marked `lazy` in `src/audio/sampleManifest.ts`: `preloadSamples()` skips them and the service worker doesn't precache them (`vite.config.ts` `globIgnores`), so they cost nothing until an engine calls `loadSamples(samplesWithPrefix('diesel-'))`. Once fetched they are cached for offline play (`loco-diesel-audio`). All 10 files: 576 KB on disk, mono 56 kbps (shutdown 48 kbps), high-passed 25 Hz.
 

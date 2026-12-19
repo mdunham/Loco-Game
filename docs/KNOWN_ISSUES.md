@@ -20,3 +20,7 @@
 - Engine shed cards are tall on small phones (one card per screen height on a 375 px wide phone); it scrolls, but a compact layout would be nicer.
 - The tutorial doesn't mention jobs or the big map yet.
 - Grain elevator and Coldwater map labels are nudged by hand (`MAP_LABELS` in Sandbox.tsx); new labelled places may need the same.
+- Big Iron's notch-set mix, the throttle-up/down one-shots and the dynamic-brake blower are NOT TESTED by ear. Start/shutdown are a diesel generator recording pitched down (no CC0 locomotive start found).
+- Slack is lumped (engine vs. the whole cut of cars), so a run-in is one bump with a ripple of clanks rather than a car-by-car wave.
+- The brake pipe still applies along the whole train at once (no front-to-rear propagation), so train-brake applications don't cause run-ins.
+- The ditch lights flash with the horn button but not with the crossing-pattern button.

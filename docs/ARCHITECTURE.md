@@ -9,7 +9,7 @@ src/
     grade.ts     Switchback grade mini-game physics (+ autoDrive bot)
     drive.ts     Legacy single-track drive physics (still used by tests and the grade climb helpers)
     sandbox/network.ts  Track graph: Bézier edges, arc-length lookup, walk() through switches, switchAhead()
-    sandbox/physics.ts  Sandbox trains: notches, brakes, adhesion, coupling/uncoupling, switch locking, stepSandbox()
+    sandbox/physics.ts  Sandbox trains: load build-up, notch power curve, speed-dependent adhesion, AC creep vs DC slip, dynamic brake, two-mass slack action, brakes, coupling/uncoupling, switch locking, stepSandbox()
     sandbox/jobs.ts     Switching jobs: JOBS list, jobProgress()/checkJobs() (cars standing at an industry, clear of the engine's train)
     sandbox/crossings.ts Grade crossings: positions on the network, crossingActive() from nearby vehicles
     profile.ts   Permanent profile: unlocks, records, settings (idempotent run recording)

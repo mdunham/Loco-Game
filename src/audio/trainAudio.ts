@@ -16,7 +16,8 @@
  */
 import { ENGINES, type EngineFamily, type EngineId } from '../content/engines';
 import { bus, cached, noise, playBuffer, type Bus } from './context';
-import { loopSource, preloadSamples, sample } from './samples';
+import { loadSamples, loopSource, preloadSamples, sample, samplesWithPrefix } from './samples';
+import type { SampleId } from './sampleManifest';
 
 export interface TrainSoundInput {
   loco: EngineId;
@@ -153,13 +154,38 @@ export class TrainSound {
   /** Engine sound pitch (1 = the recording). */
   private pitch: number;
   private hasDynamic: boolean;
+  /** Big Iron runs on the full recorded notch set (idle, low, mid, high) instead of the two-loop engine. */
+  private notchSet: boolean;
+  private recNotch?: { gains: GainNode[]; srcs: AudioBufferSourceNode[] };
+  private createdAt: number;
+  private duckUntil = 0;
+  private lastNotch = 0;
+  private wasRevved = false;
 
   constructor(b: Bus, loco: EngineId) {
     this.b = b;
     this.family = ENGINES[loco].family;
     this.pitch = ENGINES[loco].pitch;
     this.hasDynamic = ENGINES[loco].drive.dynamicBrake > 0;
+    this.notchSet = loco === 'heavy';
+    this.createdAt = b.ac.currentTime;
     this.build();
+    if (this.notchSet) {
+      // Fetched only when this engine is picked; the engine cranks over as soon as the start clip arrives.
+      void loadSamples(samplesWithPrefix('diesel-')).then(() => {
+        const buf = sample('diesel-start');
+        if (this.disposed || !buf || this.b.ac.currentTime - this.createdAt > 4) return;
+        playBuffer(this.b, buf, { gain: 0.55, rate: 0.87, echo: 0.2 });
+        this.duckUntil = this.b.ac.currentTime + 4.5;
+      });
+    }
+  }
+
+  private oneShot(id: SampleId, gain: number, duck: number) {
+    const buf = sample(id);
+    if (!buf) return;
+    playBuffer(this.b, buf, { gain, echo: 0.2 });
+    this.duckUntil = Math.max(this.duckUntil, this.b.ac.currentTime + Math.min(duck, buf.duration));
   }
 
   static create(loco: EngineId): TrainSound | null {
@@ -185,6 +211,23 @@ export class TrainSound {
         this.loops.push(idle, run);
         this.recEngine = { idle, run, idleGain, runGain };
         // The synthesized prime mover steps aside; its exhaust roar and turbo stay as a load layer.
+        if (this.engineGain) this.engineGain.gain.setTargetAtTime(0, ac.currentTime, 0.2);
+      }
+    }
+    if (this.notchSet && !this.recNotch) {
+      const ids: SampleId[] = ['diesel-idle', 'diesel-notch-low', 'diesel-notch-mid', 'diesel-notch-high'];
+      const bufs = ids.map((id) => sample(id));
+      if (bufs.every((x) => x)) {
+        const gains: GainNode[] = [];
+        const srcs = ids.map((id, i) => {
+          const src = loopSource(ac, bufs[i]!, id);
+          const g = this.gainNode(0);
+          src.connect(g).connect(out);
+          this.loops.push(src);
+          gains.push(g);
+          return src;
+        });
+        this.recNotch = { gains, srcs };
         if (this.engineGain) this.engineGain.gain.setTargetAtTime(0, ac.currentTime, 0.2);
       }
     }
@@ -222,7 +265,7 @@ export class TrainSound {
         this.recSteam = { src: node, node, gain };
       }
     }
-    this.recDone = (this.family !== 'diesel' || !!this.recEngine) && (this.family !== 'steam' || !!this.recSteam) && !!this.recFlange && !!this.recBrake;
+    this.recDone = (this.family !== 'diesel' || !!this.recEngine) && (!this.notchSet || !!this.recNotch) && (this.family !== 'steam' || !!this.recSteam) && !!this.recFlange && !!this.recBrake;
   }
 
   private gainNode(v = 0): GainNode {
@@ -477,7 +520,37 @@ export class TrainSound {
       set(this.sub.frequency, fireHz / 2, 0.05);
       set(this.lope.frequency, fireHz / 16, 0.05);
       set(this.engineLp.frequency, 220 + fireHz * 1.2 + this.load * 500, 0.1);
-      if (this.recEngine) {
+      if (this.recNotch) {
+        // Recorded notch set from one take: crossfade idle → low (1-3) → mid (4-6) → high (7-8)
+        // along the engine's rpm, nudging each loop's pitch within its band.
+        const n = ((this.rpm - 0.35) / 0.65) * 8;
+        const centres = [0, 2, 5, 7.5];
+        const now = this.b.ac.currentTime;
+        const duck = now < this.duckUntil ? 0.55 : 1;
+        const fadeIn = Math.min(1, Math.max(0, (now - this.createdAt - 2.5) / 2));
+        const level = (0.55 + this.load * 0.25) * duck * fadeIn;
+        let k = 0;
+        while (k < centres.length - 2 && n > centres[k + 1]!) k++;
+        const f = Math.max(0, Math.min(1, (n - centres[k]!) / (centres[k + 1]! - centres[k]!)));
+        this.recNotch.gains.forEach((g, i) => {
+          const w = i === k ? Math.cos((f * Math.PI) / 2) : i === k + 1 ? Math.sin((f * Math.PI) / 2) : 0;
+          set(g.gain, level * w, 0.15);
+          set(this.recNotch!.srcs[i]!.playbackRate, Math.max(0.9, Math.min(1.12, 1 + (n - centres[i]!) * 0.025)), 0.2);
+        });
+        if (this.recEngine) {
+          set(this.recEngine.idleGain.gain, 0, 0.2);
+          set(this.recEngine.runGain.gain, 0, 0.2);
+        }
+        // Transitions: the turbo spooling up on a big throttle opening, winding down, then settling at idle.
+        if (notch >= 3 && this.lastNotch === 0 && this.rpm < 0.5) this.oneShot('diesel-throttle-up', 0.32, 5);
+        if (notch === 0 && this.lastNotch >= 5) this.oneShot('diesel-throttle-down', 0.3, 5);
+        if (this.rpm > 0.6) this.wasRevved = true;
+        if (this.wasRevved && this.rpm < 0.37 && notch === 0) {
+          this.wasRevved = false;
+          this.oneShot('diesel-settle-idle', 0.28, 3);
+        }
+        this.lastNotch = notch;
+      } else if (this.recEngine) {
         // Recorded EMD prime mover: the idle loop pitches up through the low notches and
         // hands over to the running loop (recorded about 25% faster) from notch 2-5.
         const pitch = (1 + ((this.rpm - 0.35) / 0.65) * 0.85) * this.pitch;
@@ -639,6 +712,9 @@ export class TrainSound {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    // Big Iron shuts down when it leaves (pitched down: the clip is a smaller engine).
+    const off = this.notchSet && this.recNotch ? sample('diesel-shutdown') : null;
+    if (off) playBuffer(this.b, off, { gain: 0.4, rate: 0.87, echo: 0.2 });
     this.setBell(false);
     const t = this.b.ac.currentTime;
     for (const s of this.loops) {

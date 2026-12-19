@@ -1,6 +1,6 @@
 # Development status
 
-_Last updated: 2026-12-18, session 6 (more engines, bigger Yard; branches `main`, `claude/project-thread-8tepix`, `claude/project-thread-751jk3`)_
+_Last updated: 2026-12-19, session 7 (Big Iron heavy-haul diesel; branches `main`, `claude/project-thread-8tepix`, `claude/project-thread-751jk3`)_
 
 ## Done
 
@@ -12,6 +12,7 @@ _Last updated: 2026-12-18, session 6 (more engines, bigger Yard; branches `main`
 - Recorded CC0 sounds (14 clips from freesound, 365 KB): a recorded horn per engine, EMD prime mover loops, steam chuff, bell, rail clacks, flange and brake squeal, brake release, coupler clanks. Synthesized fallback per clip.
 - iPhone audio: unlock on pointerup/touchend/click (iOS doesn't count a touch's pointerdown as a gesture), re-resume after interruptions, "playback" audio session so the silent switch doesn't mute the game.
 - **Session 6:** eight engines with an Engine shed picker (cards with drawings, stats and "Try horn"); engine bodies built once and cached. The Yard grew to 14 switches and about 6.4 km: Coldwater line with run-around and grain elevator, Lookout wye with an oil dock, three grade crossings (lamps and recorded bell), ten switching jobs, day/dusk/night with a headlight, recorded wind/birds/steam-idle ambience, big labelled map. Sandbox save v2.
+- **Session 7:** Big Iron, a detailed six-axle AC heavy-haul diesel, and a 16-car 1,760 t coal train at the new Black Ridge mine branch (16 switches). All engines got realistic traction: power builds up over seconds, adhesion falls with speed and dew, AC creep control vs DC slip, dynamic brakes (combined throttle/dynamic handle), slack action with run-in/run-out bumps, load meter and tonnage in the HUD. Big Iron uses the recorded diesel notch set. Sandbox save v3.
 - First-drive tutorial in The Yard (5 steps that advance when the player does each one, pulsing the lever to use; `?` reopens it) and "what it does" hints under each lever.
 
 ## Tutorial (done 2026-12-18 evening)
@@ -20,10 +21,10 @@ _Last updated: 2026-12-18, session 6 (more engines, bigger Yard; branches `main`
 
 ## Exact next task
 
-1. Owner to try chunk 2 (bigger Yard) on his iPhone: the shed, jobs, crossings, time of day, big map, and how the new ambience sounds. Tune gains in `ambience.ts` (wind .32, birds .3, bell up to .8) and `trainAudio.ts` (steam idle .45) by ear.
-2. Tutorial: add one tip about the job pill and the 🗺 big map (the tutorial code is owned by the sound/tutorial thread; coordinate first).
-3. Sandbox polish: compact shed cards on small phones, 3D switch stands, signals, include `loco-sandbox-v1` in export/import, more industries and jobs.
-4. Optional sound work: recorded traction motors for the Bullet and Electric.
+1. Owner to drive Big Iron with the coal train (mine junction is the switch just west of Ember Tank; the train sits on the loaded track) and judge the feel and the diesel sound by ear. Tunables: `loadRate`, `dynamicBrake` and adhesion in `engines.ts`; FREE_SLACK, SLACK_PERIOD_* and SLACK_FELT in `physics.ts`; notch-set levels in `trainAudio.ts` (`level = 0.55 + load*0.25`).
+2. Tutorial (owned by the tutorial thread): a tip for the dynamic-brake half of the throttle handle and the load meter.
+3. A coal job (haul the loaded train to Coldwater, bring empties back), and `diesel-pass` as a lineside sound.
+4. Sandbox polish: 3D switch stands, signals, include `loco-sandbox-v1` in export/import.
 
 ## How to resume
 
