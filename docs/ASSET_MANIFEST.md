@@ -11,7 +11,7 @@
 | Freight cars (boxcar, hopper, tank, flat, caboose, loaded coal hopper) | Procedural (`src/render/sandboxWorld.ts`) | In use | n/a |
 | Sandbox scenery: Black Ridge mine (flood loader, conveyor, silos, headframe, coal piles), Coldwater town and team track, grain elevator, oil dock, lookout shelter, crossing roads, crossbucks and lamps | Procedural (`src/render/sandboxWorld.ts`, `SandboxScene.tsx`) | In use | n/a |
 | Engine shed drawings | Original SVG (`src/ui/EngineShed.tsx`) | In use | n/a |
-| Ambience: crickets, bird chirps, wind, crossing bell | Synthesized (`src/audio/ambience.ts`) | Fallback for wind, birds and bell until the recordings decode; crickets are always synthesized | Silent |
+| Ambience: crickets, bird chirps, wind, crossing bell (synthesized); far-off trains, depot, rain, thunder, rail roar, compressor, slack (recorded amb-* set) | `src/audio/ambience.ts`, `trainAudio.ts` | Fallback for wind, birds and bell until the recordings decode; crickets are always synthesized | Silent |
 | Key art: engineers and baby at sunset (loading screen) | Owner-supplied 2026-12-18; original `design/key-art/loco-key-art-original.jpg`, WebP copies `public/art/key-art-{960,1600}.webp`, blur `key-art-blur.jpg` | In use, at the owner's request | Brown background |
 | Portraits: patrick-engineer, matthew-mechanic, emmy-lookout, party-platform | Owner-supplied; on the owner's PC only (`design/portraits/`) | Not in repo | Initial-letter badges (`src/ui/Portrait.tsx`) |
 | Prairie key art (from the original brief) | Owner-supplied; owner's PC only | Not in repo | CSS gradient on the title screen |
@@ -63,6 +63,26 @@ The notch clips all come from one take, so they share the same engine, microphon
 | `diesel-pass.mp3` | Heavy lead units roaring past (camera or lineside) | [399932](https://freesound.org/people/hvance513/sounds/399932/), hvance513, "BNSF_coal_train_2017-07-22.WAV" | 12.0–22.0 s |
 
 Stand-ins, stated plainly: freesound has no CC0 recording of a locomotive starting or shutting down, so start and shutdown use a large diesel generator. It is a smaller engine than a 3,000 hp prime mover, so the build can pitch it down a little (0.85–0.9 playbackRate) to fit. Not found under CC0: a clean dynamic-brake whine (keep the synthesized blower) and a notch-by-notch stationary test of a single loco.
+
+### Ambience set (The Yard; loaded on demand after the everyday sounds)
+
+Also `lazy`: `Ambience.create()` fetches `samplesWithPrefix('amb-')` once the everyday set has loaded, and they are runtime-cached like the diesel set. 11 files, 622 KB, mono 48 kbps (slack 56). All CC0 1.0, downloaded 2026-12-19.
+
+| File | Used for | Source (freesound id, author, title) | Cut |
+|---|---|---|---|
+| `amb-horn-far-1.mp3` | Another train's horn far off | [846266](https://freesound.org/people/Autobot8299/sounds/846266/), Autobot8299, "Distant Train Horn" | whole, high-passed 150 Hz |
+| `amb-horn-far-2.mp3` | A crossing horn sequence fading away, birds and trees | [571073](https://freesound.org/people/TRP/sounds/571073/), TRP, "180721 Distant train horn birds summer ambience STRATFORD" | 21.5–33.0 s |
+| `amb-train-far.mp3` | Distant train: horn and rumble | [633133](https://freesound.org/people/Garuda1982/sounds/633133/), Garuda1982, "distant train with horn" | 46.8–58.0 s |
+| `amb-rail-roar.mp3` | Wheel-and-rail roar under your train, grows with speed | [113998](https://freesound.org/people/cognito%20perceptu/sounds/113998/), cognito perceptu, "freight train close by wooded park" | 60.0–72.6 s, low-passed 4 kHz, loop |
+| `amb-compressor.mp3` | Air compressor running while a diesel or electric stands | [386139](https://freesound.org/people/ldezem/sounds/386139/), ldezem, "Air compressor - On run off" | 28.0–39.6 s, loop |
+| `amb-compressor-stop.mp3` | Compressor cutting out | same | 46.5–54.5 s |
+| `amb-slack.mp3` | Slack running in down a long train | [453436](https://freesound.org/people/kyles/sounds/453436/), kyles, "freight train pass slow ... stop start cars slam" | 53.4–56.4 s |
+| `amb-rain.mp3` | Rain (Rain and Storm weather) | [475215](https://freesound.org/people/jodybruchon/sounds/475215/), jodybruchon, "Nature - Rain storm roadside ambience" | 47.0–59.6 s (between passing cars), loop |
+| `amb-thunder-1.mp3` | Close thunderclap | [398166](https://freesound.org/people/AndrewJonesFoto/sounds/398166/), AndrewJonesFoto, "rolling thunder and rain" | 3.0–13.0 s |
+| `amb-thunder-2.mp3` | Distant rolling thunder | [572443](https://freesound.org/people/TRP/sounds/572443/), TRP, "180806 Thunder, distant rolling boomy, rain drops TORONTO" | 9.0–17.0 s |
+| `amb-depot.mp3` | Station murmur near Ember Tank depot and the Coldwater team track | [420659](https://freesound.org/people/LamaMakesMusic/sounds/420659/), LamaMakesMusic, "Atmo_Train-Station_Night" | 100.0–112.6 s, loop |
+
+Not found under CC0 or not used: a dynamic-brake blower (synthesized), switch-frog clunks (the Yard's rail clacks cover them for now), a trestle (downloaded 257509 "train accelerating on trestle", unused because The Yard has no bridge yet).
 
 Rejected: freesound uploads described as synthesized (beepbox) or ripped from YouTube compilations, even where marked CC0. Wikimedia Commons search was rate-limiting during this session and wasn't needed.
 

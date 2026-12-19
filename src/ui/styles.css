@@ -242,9 +242,9 @@ input[type='range'] { width: 100%; accent-color: var(--brass); height: 32px; }
 .lever-name small { display: block; text-transform: none; letter-spacing: 0; font-size: 0.6rem; color: #c9b48f; }
 .lever.coach .lever-quadrant { animation: coach-pulse 1.1s ease-in-out infinite; }
 .lever.coach .lever-name { color: var(--brass); }
-.overlay.switch-ahead.coach .btn, .overlay.minimap.coach, .overlay.job-pill.coach, .bars span.coach { animation: coach-pulse 1.1s ease-in-out infinite; }
+.overlay.switch-ahead.coach .btn, .overlay.minimap.coach, .overlay.job-pill.coach, .bars span.coach, .pedal.coach, .dir-toggle.coach { animation: coach-pulse 1.1s ease-in-out infinite; }
 @keyframes coach-pulse { 0%, 100% { box-shadow: 0 0 0 2px #e0b35a88; } 50% { box-shadow: 0 0 0 4px #ffd27a, 0 0 18px #ffd27a99; } }
-@media (prefers-reduced-motion: reduce) { .lever.coach .lever-quadrant, .overlay.switch-ahead.coach .btn, .overlay.minimap.coach, .overlay.job-pill.coach, .bars span.coach { animation: none; box-shadow: 0 0 0 3px #ffd27a; } }
+@media (prefers-reduced-motion: reduce) { .lever.coach .lever-quadrant, .overlay.switch-ahead.coach .btn, .overlay.minimap.coach, .overlay.job-pill.coach, .bars span.coach, .pedal.coach, .dir-toggle.coach { animation: none; box-shadow: 0 0 0 3px #ffd27a; } }
 @media (max-width: 420px) { .overlay.tutorial { right: 10.1rem; left: 0.4rem; padding: 0.4rem 0.5rem; } .overlay.tutorial p { font-size: 0.78rem; } .overlay.tutorial .tut-head .small { font-size: 0.7rem; } }
 
 /* Switching job pill */
@@ -277,3 +277,20 @@ input[type='range'] { width: 100%; accent-color: var(--brass); height: 32px; }
 @keyframes rain-fall { from { background-position: 0 0, 0 0; } to { background-position: -24px 260px, -18px 340px; } }
 .lightning-fx { background: #eef3ff; mix-blend-mode: screen; transition: opacity 0.12s ease-out; }
 @media (prefers-reduced-motion: reduce) { .rain-fx { animation: none; opacity: 0.45; } }
+/* Simple controls: a direction toggle and big gas and brake pedals. */
+.simple-controls { align-items: stretch; }
+.simple-controls .dir-toggle { flex: 0 0 4.6rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1rem; font-weight: 700; }
+.simple-controls .dir-toggle .big { font-size: 1.6rem; line-height: 1; }
+.simple-controls small { display: block; font-size: 0.62rem; font-weight: 400; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.pedal { position: relative; overflow: hidden; flex: 1 1 0; min-height: 176px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 0.2rem; padding-bottom: 0.8rem; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.06em; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; border-radius: 14px; }
+.pedal span, .pedal small { position: relative; }
+.pedal i { position: absolute; left: 0; right: 0; bottom: 0; transition: height 0.12s linear; }
+.pedal.gas { background: linear-gradient(#24452a, #16301b); border-color: #3f8a4c; }
+.pedal.gas i { background: #3f9a52aa; }
+.pedal.brake { background: linear-gradient(#4a1f1a, #33130f); border-color: #b3261e; }
+.pedal.brake i { background: #c8402eaa; }
+.pedal.active { transform: translateY(2px); box-shadow: inset 0 3px 8px #000a; }
+.mode-pick { display: flex; flex-direction: column; gap: 0.5rem; }
+.mode-pick .btn { text-align: left; }
+/* The dynamic-brake tip points both up (load meter) and down (throttle): full width, so it stays short and clear of the gauges. */
+.overlay.tutorial.tut-wide { right: 0.4rem; max-width: none; z-index: 4; }

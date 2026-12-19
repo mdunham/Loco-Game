@@ -24,3 +24,6 @@
 - Slack is lumped (engine vs. the whole cut of cars), so a run-in is one bump with a ripple of clanks rather than a car-by-car wave.
 - The brake pipe still applies along the whole train at once (no front-to-rear propagation), so train-brake applications don't cause run-ins.
 - The ditch lights flash with the horn button but not with the crossing-pattern button.
+- Ambience mix (far-off trains, depot, rain, thunder, rail roar, compressor) chosen from level analysis only: NOT TESTED by ear. Tune in `ambience.ts` and `trainAudio.ts`.
+- Weather is cosmetic: rain doesn't change adhesion yet.
+- Big Iron's start and shutdown are a large diesel generator stand-in (no CC0 locomotive start/stop recording exists).

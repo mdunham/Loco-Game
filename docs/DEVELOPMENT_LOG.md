@@ -39,3 +39,10 @@
 ## 2026-12-19, session 7: Big Iron and heavy haul
 
 - Owner: "a hyper realistic diesel train, pull a lot". Added Big Iron (`buildHeavy`), the Black Ridge mine branch (M1 junction, loaded and empties tracks) with 16 loaded coal hoppers, and a physics pass for every engine (D-26). The HUD shows a load meter (amps, blue in dynamic), the trailing tonnage and a SLIP CTRL light; long runs of identical cars fold into one chip. Slack bumps clank down the train and shake the camera. Big Iron's sound uses the recorded diesel notch set from the sounds thread plus a synthesized dynamic-brake blower.
+- Simple controls (D-27): first-play chooser, pedals UI, car keys (W/S hold gas/brake, A/D direction), short help card; the lever tutorial only runs in cab-lever mode.
+
+## 2026-12-19, session 8: ASMR ambience, diesel recordings, weather, tutorial tips
+
+- Owner: "add the new sounds lets go asmr". Fetched the CC0 diesel set for Big Iron (idle, three notch loops, load-up, unload, settle, generator stand-in start and shutdown, heavy pass-by; pushed as 8c66e8a) and an 11-clip ambience set (D-28): far-off horns and trains every minute or two, station murmur near the depots, rain and thunder, wheel-and-rail roar that grows with speed, the air compressor cycling while a diesel or electric stands, and a recorded slack run-in for Big Iron's slack events.
+- Weather button in The Yard (Clear, Rain, Storm): rain streaks over the view, overcast sky and closer fog, headlight on, lightning flashes ahead of the thunder (D-29).
+- Tutorial: one-time dynamic-brake and load-meter tip (pulses the throttle handle and the A meter; full-width card so it doesn't cover the meter), and a Simple-controls path (hold GAS, hold BRAKE, then the switch, map and job tips) replacing the simple help card.

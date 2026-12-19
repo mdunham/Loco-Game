@@ -64,3 +64,18 @@ describe('dynamic-brake tip', () => {
     expect(tutorialSeen(store)).toBe(false);
   });
 });
+
+describe('simple-controls tutorial', () => {
+  it('coaches the pedals, then shares the switch, map and job tips', async () => {
+    const { SIMPLE_STEPS, stepsFor } = await import('../src/ui/tutorial');
+    expect(stepsFor('simple')).toBe(SIMPLE_STEPS);
+    expect(stepsFor('advanced')).toBe(TUTORIAL_STEPS);
+    expect(SIMPLE_STEPS.map((s) => s.target)).toEqual(['gas', 'brake', 'switch', 'map', 'job']);
+    const v: TutorialView = { reverser: 1, notch: 0, trainBrake: 0, indep: 0, emergency: false, mph: 0 };
+    expect(nextStep(0, v, SIMPLE_STEPS)).toBe(0);
+    expect(nextStep(0, { ...v, mph: 6 }, SIMPLE_STEPS)).toBe(1);
+    expect(nextStep(1, { ...v, mph: 6, pedalBrake: true }, SIMPLE_STEPS)).toBe(2);
+    // Tip steps wait for the player.
+    expect(nextStep(2, { ...v, mph: 6, pedalBrake: true }, SIMPLE_STEPS)).toBe(2);
+  });
+});

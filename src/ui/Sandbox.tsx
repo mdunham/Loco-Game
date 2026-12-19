@@ -24,7 +24,8 @@ import { EngineIcon, EngineShed } from './EngineShed';
 import { HornButton } from './HornButton';
 import { Lever, type LeverStop } from './Lever';
 import { LoadingScreen } from './LoadingScreen';
-import { DYN_TIP, DYN_TIP_KEY, markTutorialSeen, nextStep, TUTORIAL_STEPS, tutorialSeen, type TutorialTarget } from './tutorial';
+import { DYN_TIP, DYN_TIP_KEY, markTutorialSeen, nextStep, stepsFor, tutorialSeen, type TutorialTarget } from './tutorial';
+import { loadControlMode, newPedals, saveControlMode, simpleControls, type ControlMode, type Pedals } from './simpleDrive';
 
 const SandboxScene = lazy(() => import('../render/SandboxScene').then((m) => ({ default: m.SandboxScene })));
 
@@ -103,6 +104,12 @@ export function Sandbox() {
   const simRef = useRef<SandboxState>(initial.state);
   const speedRef = useRef(0);
   const fxRef = useRef<EngineFx>({ load: 0, dyn: 0, horn: false });
+  /** Simple (gas and brake pedals) or advanced (cab levers); null until the player picks on first play. */
+  const [mode, setModeState] = useState<ControlMode | null>(() => loadControlMode(store));
+  const modeRef = useRef(mode);
+  const startDir = initial.state.controls.reverser === -1 ? -1 : 1;
+  const pedalsRef = useRef<Pedals>(newPedals(startDir));
+  const [pedalView, setPedalView] = useState<Pick<Pedals, 'gas' | 'brake' | 'direction'>>(() => ({ gas: false, brake: false, direction: startDir }));
   const joltRef = useRef(0);
   const [controls, setControls] = useState<Controls>(() => ({ ...initial.state.controls, emergency: false, sand: false }));
   const controlsRef = useRef(controls);
@@ -201,10 +208,21 @@ export function Sandbox() {
     let depotDist = Infinity;
     let axles: number[] = [];
     let lastSlackToast = 0;
+    let lastSlip = false;
     const frame = (now: number) => {
       const dt = Math.min((now - last) / 1000, 0.1);
       last = now;
+      if (modeRef.current === 'simple') {
+        // Pedals stand in for the cab controls; the sim is the same in both modes.
+        const pt = playerTrain(simRef.current);
+        const sr = simpleControls(pedalsRef.current, dt, {
+          speed: pt.speed, hasDynamic: ENGINES[playerLoco(simRef.current)].drive.dynamicBrake > 0, slipping: lastSlip,
+        });
+        pedalsRef.current = sr.pedals;
+        controlsRef.current = sr.controls;
+      }
       const r = stepSandbox(NET, simRef.current, controlsRef.current, dt);
+      lastSlip = r.events.slipping || !!r.events.creep;
       simRef.current = r.state;
       const t = playerTrain(r.state);
       speedRef.current = t.speed;
@@ -290,11 +308,13 @@ export function Sandbox() {
           state: simRef.current,
         });
         // Tutorial: advance as soon as the player has done what the current step asks.
+        if (modeRef.current === 'simple') setControls((prev) => (JSON.stringify(prev) === JSON.stringify(controlsRef.current) ? prev : controlsRef.current));
         const ts = tutRef.current;
-        if (ts !== null) {
-          const n = nextStep(ts, { ...controlsRef.current, mph: Math.abs(t.speed) * MPS_TO_MPH });
+        if (ts !== null && modeRef.current !== null) {
+          const steps = stepsFor(modeRef.current);
+          const n = nextStep(ts, { ...controlsRef.current, mph: Math.abs(t.speed) * MPS_TO_MPH, pedalBrake: pedalsRef.current.brake }, steps);
           if (n !== ts) {
-            const done = n >= TUTORIAL_STEPS.length;
+            const done = n >= steps.length;
             if (done) markTutorialSeen(store);
             tutRef.current = done ? null : n;
             setTutStep(tutRef.current);
@@ -335,11 +355,50 @@ export function Sandbox() {
     flash(`${names?.name ?? node}: set for ${names?.legs[after.switches[node] ?? 0] ?? 'the other leg'}.`);
   }, [flash]);
 
+  const flipDirection = useCallback(() => {
+    if (Math.abs(speedRef.current) > 0.3) {
+      flash('Stop the train before changing direction.');
+      return;
+    }
+    const d = pedalsRef.current.direction === 1 ? -1 : 1;
+    pedalsRef.current = { ...pedalsRef.current, direction: d };
+    setPedalView((v) => ({ ...v, direction: d }));
+  }, [flash]);
+
+  const press = useCallback((k: 'gas' | 'brake', on: boolean) => {
+    pedalsRef.current = { ...pedalsRef.current, [k]: on };
+    setPedalView((v) => (v[k] === on ? v : { ...v, [k]: on }));
+  }, []);
+
+  const chooseMode = useCallback((m: ControlMode) => {
+    saveControlMode(store, m);
+    modeRef.current = m;
+    setModeState(m);
+    if (m === 'simple') {
+      const dir = controlsRef.current.reverser === -1 ? -1 : 1;
+      pedalsRef.current = newPedals(dir);
+      setPedalView({ gas: false, brake: false, direction: dir });
+    }
+    // Walk through the controls the player just picked.
+    tutRef.current = 0;
+    setTutStep(0);
+  }, [store]);
+
   // Keyboard controls.
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement && e.target.type !== 'range') return;
       const c = controlsRef.current;
+      if (modeRef.current === 'simple') {
+        // Car keys: W/↑ gas, S/↓ brake, A/D or ←/→ direction.
+        const pedal = (k: 'gas' | 'brake') => { pedalsRef.current = { ...pedalsRef.current, [k]: true }; setPedalView((v) => ({ ...v, [k]: true })); };
+        switch (e.code) {
+          case 'KeyW': case 'ArrowUp': pedal('gas'); e.preventDefault(); return;
+          case 'KeyS': case 'ArrowDown': pedal('brake'); e.preventDefault(); return;
+          case 'KeyA': case 'KeyD': case 'ArrowLeft': case 'ArrowRight': if (!e.repeat) flipDirection(); e.preventDefault(); return;
+          default: break;
+        }
+      }
       switch (e.code) {
         case 'KeyW': case 'ArrowUp':
           if (c.dynamic > 0) set({ dynamic: Math.max(0, c.dynamic - 1 / DYN_STEPS) });
@@ -370,6 +429,11 @@ export function Sandbox() {
     };
     const up = (e: KeyboardEvent) => {
       if (e.code === 'KeyX') set({ sand: false });
+      const k = e.code === 'KeyW' || e.code === 'ArrowUp' ? 'gas' : e.code === 'KeyS' || e.code === 'ArrowDown' ? 'brake' : null;
+      if (k) {
+        pedalsRef.current = { ...pedalsRef.current, [k]: false };
+        setPedalView((v) => ({ ...v, [k]: false }));
+      }
     };
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
@@ -377,7 +441,7 @@ export function Sandbox() {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
     };
-  }, [set, flash, cycleMap]);
+  }, [set, flash, cycleMap, flipDirection]);
 
   const endTutorial = useCallback(() => {
     markTutorialSeen(store);
@@ -390,8 +454,9 @@ export function Sandbox() {
   const loco = hud?.loco ?? playerLoco(initial.state);
   const hasDyn = ENGINES[loco].drive.dynamicBrake > 0;
   // The dynamic-brake tip waits for the main tips to finish, then shows once.
-  const showDynTip = tutStep === null && hasDyn && !dynTipSeen;
-  const step = tutStep === null ? (showDynTip ? DYN_TIP : null) : TUTORIAL_STEPS[tutStep] ?? null;
+  const showDynTip = mode === 'advanced' && tutStep === null && hasDyn && !dynTipSeen;
+  const steps = stepsFor(mode === 'simple' ? 'simple' : 'advanced');
+  const step = tutStep === null ? (showDynTip ? DYN_TIP : null) : steps[tutStep] ?? null;
   const coach: TutorialTarget = step?.target ?? null;
 
   const horn = ENGINES[loco].horn;
@@ -427,7 +492,10 @@ export function Sandbox() {
           <button type="button" className="btn small" aria-label={`Camera: ${CAMERA_LABEL[camera]}`} onClick={() => setCamera((m) => CAMERAS[(CAMERAS.indexOf(m) + 1) % CAMERAS.length]!)}>🎥<span className="wide-only"> {CAMERA_LABEL[camera]}</span></button>
           <button type="button" className="btn small" aria-pressed={mapMode !== 'off'} aria-label="Map: small, big or hidden" onClick={cycleMap}>🗺</button>
           <button type="button" className="btn small shed-open" onClick={() => setShedOpen(true)} aria-label="Engine shed: change engine">🚂</button>
-          <button type="button" className="btn small" aria-label="How to drive" title="How to drive" onClick={() => { setTutStep(0); setDynTipSeen(false); }}>?</button>
+          <button type="button" className="btn small" aria-label="How to drive" title="How to drive" onClick={() => {
+            setTutStep(0);
+            if (mode === 'advanced') setDynTipSeen(false);
+          }}>?</button>
         </div>
         {ahead && swName && (
           <div className={`overlay switch-ahead ${coach === 'switch' ? 'coach' : ''}`}>
@@ -449,18 +517,26 @@ export function Sandbox() {
           );
         })()}
         {toast && <div className="overlay toast" role="status">{toast}</div>}
-        {step && (
-          <div className={`overlay tutorial ${step.target === 'map' ? 'tut-top' : ''}`} role="dialog" aria-label="How to drive">
+        {mode === null && (
+          <div className="overlay tutorial mode-pick" role="dialog" aria-label="Choose your controls">
+            <strong>How do you want to drive?</strong>
+            <p>You can change this any time with the controls button under the cab.</p>
+            <button type="button" className="btn primary" onClick={() => chooseMode('simple')}>🎮 Simple: gas and brake pedals, like a car</button>
+            <button type="button" className="btn" onClick={() => chooseMode('advanced')}>🎛 Cab levers: reverser, throttle and air brakes, like the real thing</button>
+          </div>
+        )}
+        {mode !== null && step && (
+          <div className={`overlay tutorial ${step.target === 'map' ? 'tut-top' : step.target === 'dynamic' ? 'tut-wide' : ''}`} role="dialog" aria-label="How to drive">
             <div className="tut-head">
-              <span className="muted small">{tutStep !== null ? `Step ${tutStep + 1} of ${TUTORIAL_STEPS.length}` : 'New engine'}</span>
+              <span className="muted small">{tutStep !== null ? `Step ${tutStep + 1} of ${steps.length}` : 'New engine'}</span>
               <button type="button" className="link small" onClick={tutStep !== null ? endTutorial : endDynTip}>Skip tips</button>
             </div>
             <strong>{step.title}</strong>
             <p>{step.text}</p>
-            {step.done === null && (tutStep !== null && tutStep < TUTORIAL_STEPS.length - 1
+            {step.done === null && (tutStep !== null && tutStep < steps.length - 1
               ? <button type="button" className="btn small primary" onClick={() => setTutStep(tutStep + 1)}>Next</button>
               : <button type="button" className="btn small primary" onClick={tutStep !== null ? endTutorial : endDynTip}>Got it</button>)}
-            {(step.target === 'reverser' || step.target === 'throttle' || step.target === 'trainBrake' || step.target === 'engineBrake' || step.target === 'dynamic') && <p className="tut-arrow" aria-hidden="true">▼ below ▼</p>}
+            {(step.target === 'reverser' || step.target === 'throttle' || step.target === 'trainBrake' || step.target === 'engineBrake' || step.target === 'dynamic' || step.target === 'gas' || step.target === 'brake') && <p className="tut-arrow" aria-hidden="true">▼ below ▼</p>}
           </div>
         )}
         <div className="overlay horn-dock">
@@ -469,54 +545,78 @@ export function Sandbox() {
         </div>
       </div>
 
-      <div className="cab-controls">
-        <Lever name="Reverser" hint="direction" highlight={coach === 'reverser'} color="black" stops={REV_STOPS} index={1 - controls.reverser}
-          readout={controls.reverser === 1 ? 'FWD' : controls.reverser === -1 ? 'REV' : 'N'}
-          onSelect={(i) => {
-            const r = (1 - i) as Controls['reverser'];
-            const v = speedRef.current;
-            if (r !== 0 && Math.abs(v) > 0.05 && Math.sign(v) !== r) {
-              flash('Stop the train before reversing.');
-              return false;
-            }
-            set({ reverser: r });
-          }} />
-        {hasDyn ? (
-          <Lever name="Throttle · Dyn" hint="▲ power ▼ brake" highlight={coach === 'throttle' || coach === 'dynamic'} color="brass" stops={THROTTLE_DB_STOPS}
-            index={controls.dynamic > 0 ? 8 + dynIndex : 8 - controls.notch}
-            readout={controls.dynamic > 0 ? `DB${dynIndex}` : controls.notch === 0 ? 'IDLE' : `N${controls.notch}`}
-            onSelect={(i) => set(i <= 8 ? { notch: 8 - i, dynamic: 0 } : { notch: 0, dynamic: (i - 8) / DYN_STEPS })} />
-        ) : (
-          <Lever name="Throttle" hint="▲ more power" highlight={coach === 'throttle'} color="brass" stops={THROTTLE_STOPS} index={8 - controls.notch}
-            readout={controls.notch === 0 ? 'IDLE' : `N${controls.notch}`}
-            onSelect={(i) => set({ notch: 8 - i, dynamic: 0 })} />
-        )}
-        <Lever name="Train brake" hint="▼ to stop" highlight={coach === 'trainBrake'} color="red" stops={TB_STOPS} index={controls.emergency ? 6 : nearest(TB_VALUES, controls.trainBrake)}
-          readout={controls.emergency ? 'EMERG' : controls.trainBrake === 0 ? 'REL' : `${Math.round(controls.trainBrake * 100)}%`}
-          onSelect={(i) => {
-            if (i === 6) {
-              set({ emergency: true, notch: 0 });
-              return;
-            }
-            if (controls.emergency && !hud?.stopped) {
-              flash('Emergency! It holds until the train stops.');
-              return false;
-            }
-            set({ trainBrake: TB_VALUES[i]!, emergency: false });
-          }} />
-        <Lever name="Engine brake" hint="▲ REL to go" highlight={coach === 'engineBrake'} color="steel" stops={IB_STOPS} index={nearest(IB_VALUES, controls.indep)}
-          readout={controls.indep === 0 ? 'REL' : `${Math.round(controls.indep * 100)}%`}
-          onSelect={(i) => set({ indep: IB_VALUES[i]! })} />
-        <div className="cab-buttons">
-          <button type="button" className={`btn ${controls.sand ? 'active' : ''}`}
-            onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); set({ sand: true }); }}
-            onPointerUp={() => set({ sand: false })} onPointerCancel={() => set({ sand: false })} onLostPointerCapture={() => set({ sand: false })}>
-            Sand
+      {mode === 'simple' ? (
+        <div className="cab-controls simple-controls">
+          <button type="button" className="btn dir-toggle" onClick={flipDirection} aria-label={`Direction: ${pedalView.direction === 1 ? 'forward' : 'reverse'}. Tap to change while stopped.`}>
+            <span className="big">{pedalView.direction === 1 ? '▲' : '▼'}</span>{pedalView.direction === 1 ? 'FWD' : 'REV'}<small>direction</small>
           </button>
-          <button type="button" className={`btn ${bell ? 'active' : ''}`} aria-pressed={bell} onClick={() => setBell((b) => !b)}>🔔 Bell</button>
+          {(['brake', 'gas'] as const).map((k) => {
+            const fill = k === 'gas' ? controls.notch / 8 : pedalView.brake ? Math.max(controls.dynamic, controls.trainBrake / 0.75) : 0;
+            return (
+              <button key={k} type="button" className={`btn pedal ${k} ${pedalView[k] ? 'active' : ''} ${coach === k ? 'coach' : ''}`} aria-pressed={pedalView[k]}
+                onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); press(k, true); }}
+                onPointerUp={() => press(k, false)} onPointerCancel={() => press(k, false)} onLostPointerCapture={() => press(k, false)}
+                onContextMenu={(e) => e.preventDefault()}>
+                <i style={{ height: `${Math.round(fill * 100)}%` }} aria-hidden="true" />
+                <span>{k === 'gas' ? 'GAS' : 'BRAKE'}</span>
+                <small>{k === 'gas' ? (controls.notch > 0 ? `power ${controls.notch}/8` : 'hold to go') : controls.dynamic > 0 ? 'dynamic + air' : 'hold to stop'}</small>
+              </button>
+            );
+          })}
+          <div className="cab-buttons">
+            <button type="button" className={`btn ${bell ? 'active' : ''}`} aria-pressed={bell} onClick={() => setBell((b) => !b)}>🔔 Bell</button>
+          </div>
         </div>
-      </div>
-
+      ) : (
+      <div className="cab-controls">
+          <Lever name="Reverser" hint="direction" highlight={coach === 'reverser'} color="black" stops={REV_STOPS} index={1 - controls.reverser}
+            readout={controls.reverser === 1 ? 'FWD' : controls.reverser === -1 ? 'REV' : 'N'}
+            onSelect={(i) => {
+              const r = (1 - i) as Controls['reverser'];
+              const v = speedRef.current;
+              if (r !== 0 && Math.abs(v) > 0.05 && Math.sign(v) !== r) {
+                flash('Stop the train before reversing.');
+                return false;
+              }
+              set({ reverser: r });
+            }} />
+          {hasDyn ? (
+            <Lever name="Throttle · Dyn" hint="▲ power ▼ brake" highlight={coach === 'throttle' || coach === 'dynamic'} color="brass" stops={THROTTLE_DB_STOPS}
+              index={controls.dynamic > 0 ? 8 + dynIndex : 8 - controls.notch}
+              readout={controls.dynamic > 0 ? `DB${dynIndex}` : controls.notch === 0 ? 'IDLE' : `N${controls.notch}`}
+              onSelect={(i) => set(i <= 8 ? { notch: 8 - i, dynamic: 0 } : { notch: 0, dynamic: (i - 8) / DYN_STEPS })} />
+          ) : (
+            <Lever name="Throttle" hint="▲ more power" highlight={coach === 'throttle'} color="brass" stops={THROTTLE_STOPS} index={8 - controls.notch}
+              readout={controls.notch === 0 ? 'IDLE' : `N${controls.notch}`}
+              onSelect={(i) => set({ notch: 8 - i, dynamic: 0 })} />
+          )}
+          <Lever name="Train brake" hint="▼ to stop" highlight={coach === 'trainBrake'} color="red" stops={TB_STOPS} index={controls.emergency ? 6 : nearest(TB_VALUES, controls.trainBrake)}
+            readout={controls.emergency ? 'EMERG' : controls.trainBrake === 0 ? 'REL' : `${Math.round(controls.trainBrake * 100)}%`}
+            onSelect={(i) => {
+              if (i === 6) {
+                set({ emergency: true, notch: 0 });
+                return;
+              }
+              if (controls.emergency && !hud?.stopped) {
+                flash('Emergency! It holds until the train stops.');
+                return false;
+              }
+              set({ trainBrake: TB_VALUES[i]!, emergency: false });
+            }} />
+          <Lever name="Engine brake" hint="▲ REL to go" highlight={coach === 'engineBrake'} color="steel" stops={IB_STOPS} index={nearest(IB_VALUES, controls.indep)}
+            readout={controls.indep === 0 ? 'REL' : `${Math.round(controls.indep * 100)}%`}
+            onSelect={(i) => set({ indep: IB_VALUES[i]! })} />
+          <div className="cab-buttons">
+            <button type="button" className={`btn ${controls.sand ? 'active' : ''}`}
+              onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); set({ sand: true }); }}
+              onPointerUp={() => set({ sand: false })} onPointerCancel={() => set({ sand: false })} onLostPointerCapture={() => set({ sand: false })}>
+              Sand
+            </button>
+            <button type="button" className={`btn ${bell ? 'active' : ''}`} aria-pressed={bell} onClick={() => setBell((b) => !b)}>🔔 Bell</button>
+          </div>
+        </div>
+  
+      )}
       {hud && (
         <div className="consist" aria-label="Your train">
           {groupConsist(hud.consist).map((g) => {
@@ -550,6 +650,10 @@ export function Sandbox() {
           {openRun !== null && <button type="button" className="link small" onClick={() => setOpenRun(null)}>Fold cars</button>}
           <button type="button" className="btn small engine-pick" onClick={() => setShedOpen(true)}>
             <EngineIcon id={loco} /> {ENGINES[loco].name} · Change
+          </button>
+          <button type="button" className="btn small" onClick={() => chooseMode(mode === 'simple' ? 'advanced' : 'simple')}
+            title="Switch between simple pedals and realistic cab levers">
+            {mode === 'simple' ? '🎛 Use cab levers' : '🎮 Use simple pedals'}
           </button>
           <button type="button" className="btn small" onClick={() => {
             if (!window.confirm('Reset the sandbox? Your train and all cars go back to their starting places.')) return;

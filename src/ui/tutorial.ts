@@ -6,7 +6,7 @@
  */
 import type { StoreLike } from '../save/storage';
 
-export type TutorialTarget = 'reverser' | 'throttle' | 'trainBrake' | 'engineBrake' | 'switch' | 'map' | 'job' | 'dynamic' | null;
+export type TutorialTarget = 'reverser' | 'throttle' | 'trainBrake' | 'engineBrake' | 'gas' | 'brake' | 'switch' | 'map' | 'job' | 'dynamic' | null;
 
 export interface TutorialView {
   reverser: -1 | 0 | 1;
@@ -15,6 +15,8 @@ export interface TutorialView {
   indep: number;
   emergency: boolean;
   mph: number;
+  /** Simple controls: the BRAKE pedal is held. */
+  pedalBrake?: boolean;
 }
 
 export interface TutorialStep {
@@ -70,6 +72,27 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   },
 ];
 
+/** Simple controls (pedals): two driving steps, then the same switch, map and job tips. */
+export const SIMPLE_STEPS: TutorialStep[] = [
+  {
+    title: 'Hold the gas',
+    text: 'The ▲ FWD button picks your direction (tap it while stopped to go the other way). Hold the green GAS pedal: power builds the longer you hold it. Get her rolling to 5 mph.',
+    target: 'gas',
+    done: (v) => v.mph >= 5,
+  },
+  {
+    title: 'Hold the brake',
+    text: 'Let go of GAS and hold the red BRAKE pedal to slow down; the train holds itself once stopped. Heavy trains take a long way to stop, so brake early. Sand goes on by itself if the wheels slip.',
+    target: 'brake',
+    done: (v) => v.pedalBrake === true,
+  },
+  ...TUTORIAL_STEPS.filter((s) => s.target === 'switch' || s.target === 'map' || s.target === 'job'),
+];
+
+export function stepsFor(mode: 'simple' | 'advanced'): TutorialStep[] {
+  return mode === 'simple' ? SIMPLE_STEPS : TUTORIAL_STEPS;
+}
+
 export const TUTORIAL_KEY = 'loco-yard-tutorial-done';
 
 /**
@@ -78,7 +101,7 @@ export const TUTORIAL_KEY = 'loco-yard-tutorial-done';
  */
 export const DYN_TIP: TutorialStep = {
   title: 'Dynamic brake and load meter',
-  text: 'This engine has a dynamic brake on the throttle handle. Drag it below IDLE to B1 to B4 (DB on the readout): the traction motors turn into generators and hold the train back, saving your air brakes on long grades. The load meter (A, by the speed) shows the amps; it turns blue and reads DB while braking. With a heavy train, open up a notch at a time and let the amps build, and set the dynamic brake one step at a time, so the slack doesn\'t slam.',
+  text: 'Drag the throttle below IDLE to B1 to B4: the motors hold the train back and save your air brakes on grades. The load meter (A, up top) shows the pull and turns blue DB while braking. With a heavy train, go one notch or step at a time so the slack doesn\'t slam.',
   target: 'dynamic',
   done: null,
 };
@@ -101,8 +124,8 @@ export function markTutorialSeen(store: StoreLike, key = TUTORIAL_KEY) {
 }
 
 /** The first step at or after `from` that isn't already satisfied (players who know skip ahead). */
-export function nextStep(from: number, v: TutorialView): number {
+export function nextStep(from: number, v: TutorialView, steps: TutorialStep[] = TUTORIAL_STEPS): number {
   let i = from;
-  while (i < TUTORIAL_STEPS.length && TUTORIAL_STEPS[i]!.done?.(v)) i++;
+  while (i < steps.length && steps[i]!.done?.(v)) i++;
   return i;
 }
